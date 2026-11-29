@@ -37,3 +37,25 @@ export async function deleteMenu(_s: State,data: FormData): Promise<State> {
   await requireRole(["administrator"]); const id=field(data,"id"); if(!uuid(id)) return {message:"মেনু পাওয়া যায়নি।"};
   try { const db=getDatabase(); const children=await db.select({id:menuItems.id}).from(menuItems).where(eq(menuItems.parentId,id)).limit(1); if(children.length) return {message:"আগে এই মেনুর সাবমেনুগুলো সরিয়ে দিন।"}; await db.delete(menuItems).where(eq(menuItems.id,id)); refresh(); return {message:"মেনু মুছে ফেলা হয়েছে।",success:true}; } catch {return {message:"মেনু মুছে ফেলা যায়নি।"};}
 }
+
+export async function saveMenuOrder(data: { id:string; parentId:string|null }[], original: {id:string; parentId:string|null; position:number; label:string; href:string}[]): Promise<State> {
+  await requireRole(["administrator"]);
+  if (!Array.isArray(data) || !Array.isArray(original) || data.length > 200 || data.length !== original.length) return { message:"মেনুর তালিকা সঠিক নয়। পৃষ্ঠাটি আবার খুলুন।" };
+  const ids=new Set<string>(); let currentParent:string|null=null;
+  for (const item of data) {
+    if (!item || !uuid(item.id) || ids.has(item.id)) return { message:"মেনুর তালিকা সঠিক নয়।" };
+    ids.add(item.id);
+    if (item.parentId === null) currentParent=item.id;
+    else if (!uuid(item.parentId) || item.parentId!==currentParent) return { message:"সাবমেনুটি অবশ্যই তার মূল মেনুর নিচে থাকতে হবে।" };
+  }
+  try {
+    const db=getDatabase();
+    await db.transaction(async tx=>{
+      const current=await tx.select().from(menuItems).for("update");
+      const fingerprint=(rows:typeof current)=>JSON.stringify([...rows].sort((a,b)=>a.id.localeCompare(b.id)).map(({id,parentId,position,label,href})=>({id,parentId,position,label,href})));
+      if (fingerprint(current)!==fingerprint(original)) throw new Error("menu changed");
+      for (const [position,item] of data.entries()) await tx.update(menuItems).set({parentId:item.parentId,position}).where(eq(menuItems.id,item.id));
+    });
+    refresh(); return {message:"মেনুর নতুন বিন্যাস সংরক্ষিত হয়েছে।",success:true};
+  } catch { return {message:"সংরক্ষণ করা যায়নি। তালিকাটি অন্য কোথাও পরিবর্তিত হয়ে থাকলে পৃষ্ঠাটি আবার খুলুন।"}; }
+}
