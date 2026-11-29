@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import AdSlot from "@/app/components/ad-slot";
 
 const pages = [
   { label: "প্রচ্ছদ", title: "রান্নাঘরের গল্প", subtitle: "বর্ষা সংখ্যা · ২০২৬", body: "রান্না, স্মৃতি আর বাংলার ঘরের স্বাদ নিয়ে আমাদের বিশেষ আয়োজন।" },
@@ -27,5 +28,6 @@ export default function ReaderPage() {
       <span className="reader-page-number">{locked ? "🔒" : number.format(page + 1)}</span>
     </article></div>
     <div className="reader-bottom"><span>বিনামূল্যের নমুনা · ৪টি পাতা</span>{!locked && <button className="text-link reader-next" onClick={() => setPage(page + 1)}>{page === pages.length - 1 ? "বাকি পাতা দেখুন 🔒" : "পরের পাতা →"}</button>}</div>
+    <div className="reader-ad"><AdSlot /></div>
   </main>;
 }

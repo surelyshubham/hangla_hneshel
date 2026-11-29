@@ -13,7 +13,8 @@ Last updated: 29 November 2026.
 
 - Public homepage, magazine listing, blog listing and individual blog pages. They read published magazines and blog posts from PostgreSQL. Home and public listings contain empty states until content is published.
 - Local admin (`/admin/magazines` and `/admin/blog`) can create drafts or publish new records. Drafts are excluded from public pages. Published content appears on the public site. Admin dashboard counts are database-backed.
-- Better Auth email/password sign-in and database-backed role checks are deployed. Administrators can publish magazines and posts; editors can create blog drafts only. Public sign-up is disabled. Each admin page and write action checks authorization. Login has a database-backed rate limit. Unauthenticated visits to `/admin` redirect to `/login`. The first administrator account is provisioned; live signed-in verification is still pending.
+- Better Auth email/password sign-in and database-backed role checks are deployed. Administrators can publish magazines and posts; editors can create blog drafts only. Public sign-up is disabled. Each admin page and write action checks authorization. Login has a database-backed rate limit. Unauthenticated visits to `/admin` redirect to `/login`. The first administrator signed in successfully and the dashboard was verified on the live site.
+- A shared, clearly labeled advertising placeholder is shown across public pages, including account and reader pages. It is a visual placeholder only; ad upload, scheduling and placement management are not implemented.
 - Reader (`/reader`) is a UI demonstration with four sample pages followed by a lock prompt. It does not load PDFs or enforce payment access. Account pages, ad spaces and subscriptions are previews.
 - The initial migration creates `users`, `magazines`, `issues` and `blog_posts`. A second migration adds Better Auth tables. New blog posts use the authenticated editor's application user ID. Existing test posts may still reference the placeholder editor.
 
@@ -49,5 +50,5 @@ The existing VPS also hosts Xtra Time services. It runs Ubuntu 24.04, Nginx on p
 
 - Project pushed to `surelyshubham/hangla_hneshel` on `main` and imported into Vercel project `surelyshubhams-projects/hangla_hneshel`. The temporary domain is `https://hanglahneshel.vercel.app`. The Neon test database's pooled `DATABASE_URL` and `BETTER_AUTH_SECRET` are saved as Vercel Production secrets. The logo fix and authentication are deployed. Preview-environment deployments do not yet have the required secrets. Empty listings reflect the current test database, not a database error.
 - Production build passed on 29 November after rerunning with suitable permissions; the initial sandboxed run failed to create a `.next` directory.
-- Verify production sign-in with the administrator. Add password reset, MFA, user management, editing, PDF upload/storage and actual reader access checks.
+- Add password reset, MFA, user management, editing, PDF upload/storage and actual reader access checks.
 - Add Cashfree webhook verification and idempotent entitlement updates, Brevo messaging, backups, monitoring, and a proper production release process.
