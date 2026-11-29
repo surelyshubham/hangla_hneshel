@@ -1,5 +1,6 @@
 node_modules/
 .next/
+.vercel/
 out/
 dist/
 coverage/
@@ -8,3 +9,6 @@ coverage/
 .env.*
 !.env.example
 *.log
+
+.vercel
+.env*
