@@ -12,11 +12,13 @@ Last updated: 29 November 2026.
 ## What is implemented
 
 - Public homepage, magazine listing, blog listing and individual blog pages. They read published magazines and blog posts from PostgreSQL. Home and public listings contain empty states until content is published.
-- Local admin (`/admin/magazines` and `/admin/blog`) can create drafts or publish new records. Drafts are excluded from public pages. Published content appears on the public site. Admin dashboard counts are database-backed.
+- Admin (`/admin/magazines` and `/admin/blog`) can create drafts or publish records. The blog screen supports editing, formatting, links, image uploads, a category, and an English URL slug required on publication. Existing plain-text posts remain readable. Editors may edit their own drafts; only administrators can publish. Published content appears on the public site.
+- Administrators manage categories at `/admin/categories` and the main navigation at `/admin/menus`. Menus support ordering and one level of submenus; categories have filter pages at `/stories?category=<slug>`. Changing a published story slug does not create a redirect, so avoid changing established URLs without arranging one. The original main navigation is seeded by migration 0003.
+- Blog images are validated, resized, converted to WebP and stored in PostgreSQL, with a 700 KB upload limit. Rich text is sanitized on save and rendering. These database-backed assets migrate with PostgreSQL; plan dedicated object storage and lifecycle management if media volume grows.
 - Better Auth email/password sign-in and database-backed role checks are deployed. Administrators can publish magazines and posts; editors can create blog drafts only. Public sign-up is disabled. Each admin page and write action checks authorization. Login has a database-backed rate limit. Unauthenticated visits to `/admin` redirect to `/login`. The first administrator signed in successfully and the dashboard was verified on the live site.
 - Administrators can upload, edit, activate and delete advertisements at `/admin/ads`. One selected banner appears in the shared ad spaces across the site; when none is active, the placeholder appears. Images (JPEG, PNG or WebP, up to 700 KB) are validated, converted to WebP and stored in PostgreSQL. Ad scheduling, per-placement selection and analytics are not implemented. Consider dedicated object storage if advertising volume grows.
 - Reader (`/reader`) is a UI demonstration with four sample pages followed by a lock prompt. It does not load PDFs or enforce payment access. Customer account pages and subscriptions are previews; the admin sidebar links to the customer panel at `/account`.
-- The initial migration creates `users`, `magazines`, `issues` and `blog_posts`. The next migrations add Better Auth tables and advertisements. New blog posts use the authenticated editor's application user ID. Existing test posts may still reference the placeholder editor.
+- The initial migration creates `users`, `magazines`, `issues` and `blog_posts`. Later migrations add Better Auth tables, advertisements, categories, navigation and content images. New blog posts use the authenticated editor's application user ID. Existing test posts may still reference the placeholder editor.
 
 ## Local setup
 
@@ -50,5 +52,5 @@ The existing VPS also hosts Xtra Time services. It runs Ubuntu 24.04, Nginx on p
 
 - Project pushed to `surelyshubham/hangla_hneshel` on `main` and imported into Vercel project `surelyshubhams-projects/hangla_hneshel`. The temporary domain is `https://hanglahneshel.vercel.app`. The Neon test database's pooled `DATABASE_URL` and `BETTER_AUTH_SECRET` are saved as Vercel Production secrets. The logo fix and authentication are deployed. Preview-environment deployments do not yet have the required secrets. Empty listings reflect the current test database, not a database error.
 - Production build passed on 29 November after rerunning with suitable permissions; the initial sandboxed run failed to create a `.next` directory.
-- Add password reset, MFA, user management, editing, PDF upload/storage and actual reader access checks.
+- Add password reset, MFA, user management, magazine editing, PDF upload/storage and actual reader access checks. The customer panel is still a preview.
 - Add Cashfree webhook verification and idempotent entitlement updates, Brevo messaging, backups, monitoring, and a proper production release process.

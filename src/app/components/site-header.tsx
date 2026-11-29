@@ -4,8 +4,10 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
-export default function SiteHeader() {
+type Menu = { id: string; label: string; href: string; parentId: string | null; position: number };
+export default function SiteHeader({ items }: { items: Menu[] }) {
   const [open, setOpen] = useState(false);
+  const [submenu, setSubmenu] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -19,10 +21,7 @@ export default function SiteHeader() {
   return <header className="topbar site-header"><div className="shell nav site-nav">
     <Link className="brand-logo" href="/" aria-label="হ্যাংলা হেঁশেল — হোম" onClick={() => setOpen(false)}><Image src="/hangla-logo.jpg" alt="হ্যাংলা হেঁশেল" width={576} height={237} priority /></Link>
     <nav id="site-navigation" className={`links site-links${open ? " is-open" : ""}`} aria-label="প্রধান মেনু">
-      <Link href="/magazines" onClick={() => setOpen(false)}>ম্যাগাজিন</Link>
-      <Link href="/stories" onClick={() => setOpen(false)}>গল্প ও রেসিপি</Link>
-      <Link href="/#about" onClick={() => setOpen(false)}>আমাদের কথা</Link>
-      <Link href="/account" onClick={() => setOpen(false)}>আমার অ্যাকাউন্ট</Link>
+      {items.filter(item => !item.parentId).map(item => { const children = items.filter(child => child.parentId === item.id); return <div className="nav-item" key={item.id}><Link href={item.href} onClick={() => setOpen(false)}>{item.label}</Link>{children.length > 0 && <><button type="button" className="submenu-toggle" aria-label={`${item.label} সাবমেনু`} aria-expanded={submenu === item.id} onClick={()=>setSubmenu(submenu === item.id ? null : item.id)}>▾</button>{submenu === item.id && <div className="submenu">{children.map(child=><Link key={child.id} href={child.href} onClick={()=>{setOpen(false);setSubmenu(null);}}>{child.label}</Link>)}</div>}</>}</div>; })}
       <Link className="mobile-subscribe" href="/subscribe" onClick={() => setOpen(false)}>সাবস্ক্রাইব করুন →</Link>
     </nav>
     <div className="nav-actions"><Link className="btn dark desktop-subscribe" href="/subscribe">সাবস্ক্রাইব</Link><button type="button" className="menu-toggle" aria-controls="site-navigation" aria-expanded={open} aria-label={open ? "মেনু বন্ধ করুন" : "মেনু খুলুন"} onClick={() => setOpen(!open)}><span></span><span></span><span></span></button></div>

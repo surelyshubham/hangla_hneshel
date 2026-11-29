@@ -1,7 +1,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { publishedMagazines, publishedStories } from "@/lib/content-queries";
-import SiteHeader from "./components/site-header";
+import SiteHeader from "./components/public-header";
 import AdSlot from "./components/ad-slot";
 
 export const dynamic = "force-dynamic";

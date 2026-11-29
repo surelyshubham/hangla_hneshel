@@ -5,8 +5,10 @@ import { randomUUID } from "node:crypto";
 import { getDatabase } from "@/lib/database";
 import { blogPosts, magazines } from "@/db/schema";
 import { requireRole } from "@/lib/authorization";
+import { eq } from "drizzle-orm";
+import { cleanRichText, validSlug } from "@/lib/content-rules";
 
-export type FormState = { message: string; success?: boolean };
+export type FormState = { message: string; success?: boolean; id?: string };
 function textField(data: FormData, name: string, max: number) {
   const value = data.get(name);
   return typeof value === "string" && value.trim().length <= max ? value.trim() : "";
@@ -31,13 +33,28 @@ export async function createBlogPost(_state: FormState, data: FormData): Promise
   const author = await requireRole(["administrator", "editor"]);
   const title = textField(data, "title", 220);
   const excerpt = textField(data, "excerpt", 500);
-  const body = textField(data, "body", 30000);
+  const body = cleanRichText(textField(data, "body", 100000));
+  const providedSlug = textField(data, "slug", 200);
+  const id = textField(data, "id", 36);
+  const categoryId = textField(data, "categoryId", 36) || null;
   const status = statusField(data);
   if (status === "published" && author.role !== "administrator") return { message: "শুধুমাত্র প্রশাসক লেখা প্রকাশ করতে পারবেন।" };
-  if (!title || !excerpt || !body) return { message: "শিরোনাম, সারাংশ ও লেখাটি পূরণ করুন।" };
+  if (!title || !excerpt || !body.replace(/<[^>]*>/g, '').trim()) return { message: "শিরোনাম, সারাংশ ও লেখাটি পূরণ করুন।" };
+  if ((status === "published" || providedSlug) && !validSlug(providedSlug)) return { message: "প্রকাশ করতে ইংরেজি ছোট হাতের অক্ষর, সংখ্যা ও হাইফেন দিয়ে সঠিক URL লিখুন।" };
+  if (id && !/^[0-9a-f-]{36}$/i.test(id)) return { message: "লেখাটি পাওয়া যায়নি।" };
+  if (categoryId && !/^[0-9a-f-]{36}$/i.test(categoryId)) return { message: "সঠিক বিভাগ নির্বাচন করুন।" };
   try {
-    await getDatabase().insert(blogPosts).values({ authorId: author.id, title, excerpt, body, status, slug: `story-${randomUUID()}`, publishedAt: status === "published" ? new Date() : null });
+    const db = getDatabase();
+    let savedId = id;
+    if (id) {
+      const [existing] = await db.select().from(blogPosts).where(eq(blogPosts.id, id)).limit(1);
+      if (!existing || (author.role !== "administrator" && (existing.authorId !== author.id || existing.status !== "draft"))) return { message: "এই লেখাটি সম্পাদনার অনুমতি নেই।" };
+      await db.update(blogPosts).set({ title, excerpt, body, bodyFormat: "html", categoryId, status, slug: providedSlug || existing.slug, publishedAt: status === "published" ? existing.publishedAt ?? new Date() : null, updatedAt: new Date() }).where(eq(blogPosts.id, id));
+    } else {
+      const [created] = await db.insert(blogPosts).values({ authorId: author.id, title, excerpt, body, bodyFormat: "html", categoryId, status, slug: providedSlug || `draft-${randomUUID()}`, publishedAt: status === "published" ? new Date() : null }).returning({ id: blogPosts.id });
+      savedId = created.id;
+    }
     revalidatePath("/"); revalidatePath("/stories"); revalidatePath("/admin/blog");
-    return { message: status === "published" ? "লেখাটি প্রকাশিত হয়েছে।" : "লেখার খসড়া সংরক্ষিত হয়েছে।", success: true };
-  } catch { return { message: "সংরক্ষণ করা যায়নি। ডেটাবেস সংযোগ যাচাই করে আবার চেষ্টা করুন।" }; }
+    return { message: status === "published" ? "লেখাটি প্রকাশিত হয়েছে।" : "লেখার খসড়া সংরক্ষিত হয়েছে।", success: true, id: savedId };
+  } catch { return { message: "সংরক্ষণ করা যায়নি। URL আগে ব্যবহার হয়েছে কি না ও বিভাগ যাচাই করুন।" }; }
 }

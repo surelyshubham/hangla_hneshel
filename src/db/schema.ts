@@ -62,6 +62,26 @@ export const issues = pgTable("issues", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+export const categories = pgTable("categories", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  name: varchar("name", { length: 120 }).notNull(),
+  slug: varchar("slug", { length: 200 }).notNull().unique(),
+});
+
+export const menuItems = pgTable("menu_items", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  label: varchar("label", { length: 120 }).notNull(),
+  href: text("href").notNull(),
+  parentId: uuid("parent_id"),
+  position: integer("position").notNull().default(0),
+});
+
+export const contentImages = pgTable("content_images", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  imageData: bytea("image_data").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const blogPosts = pgTable("blog_posts", {
   id: uuid("id").defaultRandom().primaryKey(),
   authorId: uuid("author_id").notNull().references(() => users.id),
@@ -69,6 +89,8 @@ export const blogPosts = pgTable("blog_posts", {
   slug: varchar("slug", { length: 240 }).notNull().unique(),
   excerpt: text("excerpt").notNull().default(""),
   body: text("body").notNull().default(""),
+  bodyFormat: varchar("body_format", { length: 10 }).notNull().default("plain"),
+  categoryId: uuid("category_id").references(() => categories.id, { onDelete: 'set null' }),
   status: contentStatus("status").notNull().default("draft"),
   publishedAt: timestamp("published_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
