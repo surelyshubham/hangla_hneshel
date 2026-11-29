@@ -17,7 +17,7 @@ export default function SiteHeader() {
   }, [open]);
 
   return <header className="topbar site-header"><div className="shell nav site-nav">
-    <Link className="brand-logo" href="/" aria-label="হ্যাংলা হেঁশেল — হোম" onClick={() => setOpen(false)}><Image src="/hangla-logo.jfif" alt="হ্যাংলা হেঁশেল" width={576} height={237} priority /></Link>
+    <Link className="brand-logo" href="/" aria-label="হ্যাংলা হেঁশেল — হোম" onClick={() => setOpen(false)}><Image src="/hangla-logo.jpg" alt="হ্যাংলা হেঁশেল" width={576} height={237} priority /></Link>
     <nav id="site-navigation" className={`links site-links${open ? " is-open" : ""}`} aria-label="প্রধান মেনু">
       <Link href="/magazines" onClick={() => setOpen(false)}>ম্যাগাজিন</Link>
       <Link href="/stories" onClick={() => setOpen(false)}>গল্প ও রেসিপি</Link>
