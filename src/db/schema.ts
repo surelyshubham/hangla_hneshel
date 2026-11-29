@@ -7,10 +7,27 @@ import {
   timestamp,
   uuid,
   varchar,
+  customType,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 
 export const userRole = pgEnum("user_role", ["subscriber", "editor", "administrator"]);
 export const contentStatus = pgEnum("content_status", ["draft", "published", "archived"]);
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({
+  dataType() { return "bytea"; },
+  toDriver(value) { return value; },
+  fromDriver(value) { return value; },
+});
+
+export const advertisements = pgTable("advertisements", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  title: varchar("title", { length: 160 }).notNull(),
+  destinationUrl: text("destination_url").notNull(),
+  imageData: bytea("image_data").notNull(),
+  active: boolean("active").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [uniqueIndex("advertisements_one_active").on(table.active).where(sql`${table.active} = true`)]);
 
 export const users = pgTable("users", {
   id: uuid("id").defaultRandom().primaryKey(),

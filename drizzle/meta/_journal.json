@@ -15,6 +15,13 @@
       "when": 1795957150411,
       "tag": "0001_ambitious_dreadnoughts",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795958951778,
+      "tag": "0002_true_surge",
+      "breakpoints": true
     }
   ]
 }
