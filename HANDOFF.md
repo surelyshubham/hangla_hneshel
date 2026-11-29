@@ -47,7 +47,7 @@ The existing VPS also hosts Xtra Time services. It runs Ubuntu 24.04, Nginx on p
 
 ## Immediate outstanding work
 
-- Project pushed to `surelyshubham/hangla_hneshel` on `main` and imported into Vercel project `surelyshubhams-projects/hangla_hneshel`. The temporary domain is `hanglahneshel.vercel.app`. The Neon test database's pooled `DATABASE_URL` has been saved as a Vercel Production secret; a new deployment is required after changing environment variables. Preview-environment deployments do not yet have this secret.
+- Project pushed to `surelyshubham/hangla_hneshel` on `main` and imported into Vercel project `surelyshubhams-projects/hangla_hneshel`. The temporary domain is `https://hanglahneshel.vercel.app`. The Neon test database's pooled `DATABASE_URL` is saved as a Vercel Production secret. The deployed homepage, magazine and story listings loaded successfully after redeployment; the production admin returned 404 as designed. Preview-environment deployments do not yet have this secret. The empty listings reflect the current test database, not a database error.
 - Production build passed on 29 November after rerunning with suitable permissions; the initial sandboxed run failed to create a `.next` directory.
 - Implement authentication, roles and server-side authorization before allowing a public administrator to create or change content. Add editing, PDF upload/storage and actual reader access checks.
 - Add Cashfree webhook verification and idempotent entitlement updates, Brevo messaging, backups, monitoring, and a proper production release process.
