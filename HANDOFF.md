@@ -4,7 +4,7 @@ Last updated: 29 November 2026.
 
 ## Project and decisions
 
-- A Bengali-only digital magazine storefront with blog content and space for advertising. The supplied হ্যাংলা হেঁশেল logo is in `public/hangla-logo.jfif` and the interface uses Tiro Bangla.
+- A Bengali-only digital magazine storefront with blog content and space for advertising. The supplied হ্যাংলা হেঁশেল logo is in `public/hangla-logo.jpg` and the interface uses Tiro Bangla.
 - Next.js App Router, TypeScript, Drizzle ORM and PostgreSQL. No separate Express server. Docker is not required for the app.
 - Neon PostgreSQL 17 is the current **test database**. The project `hangla-magazine-test` is in the Singapore region. Later, the app and database are intended to move to the existing Hostinger VPS.
 - Intended future integrations: Cashfree payments, Brevo email, PDF reading and magazine entitlements. Restaurant directory is a later phase.
@@ -13,16 +13,16 @@ Last updated: 29 November 2026.
 
 - Public homepage, magazine listing, blog listing and individual blog pages. They read published magazines and blog posts from PostgreSQL. Home and public listings contain empty states until content is published.
 - Local admin (`/admin/magazines` and `/admin/blog`) can create drafts or publish new records. Drafts are excluded from public pages. Published content appears on the public site. Admin dashboard counts are database-backed.
-- Admin has **no authentication**. Its routes and editing actions are restricted to development mode; the default development server binds to `127.0.0.1`. Do not expose the development server publicly. A production/Vercel deployment cannot use this admin until real authentication and authorization are implemented.
+- Local changes implement Better Auth email/password sign-in and database-backed role checks. Administrators can publish magazines and posts; editors can create blog drafts only. Public sign-up is disabled. Each admin page and write action checks authorization. Login has a database-backed rate limit. **These auth changes have not yet been deployed**: the production session-signing secret still requires explicit user approval to save in Vercel.
 - Reader (`/reader`) is a UI demonstration with four sample pages followed by a lock prompt. It does not load PDFs or enforce payment access. Account pages, ad spaces and subscriptions are previews.
-- The initial migration creates `users`, `magazines`, `issues` and `blog_posts`. Blog creation currently uses a placeholder editor user (`editor@hangla.invalid`); replace this with the authenticated editor when auth is implemented.
+- The initial migration creates `users`, `magazines`, `issues` and `blog_posts`. A second migration adds Better Auth tables. New blog posts use the authenticated editor's application user ID. Existing test posts may still reference the placeholder editor.
 
 ## Local setup
 
 1. Install Node.js 20 or newer and run `npm install`.
-2. Create `.env.local` using `.env.example`. Set `DATABASE_URL` to the Neon pooled connection and `DATABASE_URL_UNPOOLED` to its direct connection. The existing local `.env.local` is ignored by Git. Never commit or paste credentials in this file.
+2. Create `.env.local` using `.env.example`. Set `DATABASE_URL` to the Neon pooled connection and `DATABASE_URL_UNPOOLED` to its direct connection. Set a unique high-entropy `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` for the environment. The existing local `.env.local` is ignored by Git. Never commit or paste credentials in this file.
 3. Run `npm run db:migrate` for a new empty test database. For a schema change, edit `src/db/schema.ts`, run `npm run db:generate`, review and commit the migration and `drizzle/meta`, then run `npm run db:migrate` against the intended test database.
-4. Run `npm run dev`; open `http://127.0.0.1:3000`. Local editing screens are at `/admin`.
+4. Run `npm run dev`; open `http://127.0.0.1:3000`. Create a first admin on a trusted terminal using `npm run admin:create -- email@example.com`; the script prompts for a hidden password and creates an administrator in the configured database. Log in at `/login` and open `/admin`.
 5. Run `npm run typecheck`, `npm run lint` and `npm run build` before a deployment. The Neon development environment is test-only; use a separate production database before taking real payments.
 
 ## GitHub and temporary Vercel preview
@@ -32,7 +32,7 @@ The intended repository is `https://github.com/surelyshubham/hangla_hneshel`, pr
 1. Obtain the intended GitHub repository URL/account and choose the appropriate visibility with the user; initialize the local repository if needed.
 2. Verify `.env.local`, build output, dependencies and other secrets are excluded before committing. Push the reviewed project, lockfile and migration files to the agreed repository.
 3. Confirm Vercel account access and create/import the project. Configure `DATABASE_URL` as a server-side Vercel environment variable from the Neon **test** database without exposing the value in logs or chat. `DATABASE_URL_UNPOOLED` is required only where migrations are run; do not run migrations during every deployment.
-4. Deploy and verify the public homepage, magazine listing and blog pages. Vercel preview will not provide a working admin in production mode. **Do not remove the admin guard** to make a public preview editable; implement authentication and role checks first.
+4. Save a unique `BETTER_AUTH_SECRET` as a Vercel Production secret only with the user's explicit approval, and configure `BETTER_AUTH_URL` to the production origin. Deploy and verify login, role restrictions, public pages, and content creation before enabling the hosted admin.
 5. Verify the preview is suitable for the intended audience and disclose that it is a test environment. Paid reader access, payments, PDF uploads and account functionality are not implemented.
 
 ## Hostinger migration later
@@ -47,7 +47,7 @@ The existing VPS also hosts Xtra Time services. It runs Ubuntu 24.04, Nginx on p
 
 ## Immediate outstanding work
 
-- Project pushed to `surelyshubham/hangla_hneshel` on `main` and imported into Vercel project `surelyshubhams-projects/hangla_hneshel`. The temporary domain is `https://hanglahneshel.vercel.app`. The Neon test database's pooled `DATABASE_URL` is saved as a Vercel Production secret. The deployed homepage, magazine and story listings loaded successfully after redeployment; the production admin returned 404 as designed. Preview-environment deployments do not yet have this secret. The empty listings reflect the current test database, not a database error.
+- Project pushed to `surelyshubham/hangla_hneshel` on `main` and imported into Vercel project `surelyshubhams-projects/hangla_hneshel`. The temporary domain is `https://hanglahneshel.vercel.app`. The Neon test database's pooled `DATABASE_URL` is saved as a Vercel Production secret. The logo fix is live. The currently deployed admin remains disabled; the local authentication changes await approval to save `BETTER_AUTH_SECRET` in Vercel before deployment. Preview-environment deployments do not yet have the required secrets. Empty listings reflect the current test database, not a database error.
 - Production build passed on 29 November after rerunning with suitable permissions; the initial sandboxed run failed to create a `.next` directory.
-- Implement authentication, roles and server-side authorization before allowing a public administrator to create or change content. Add editing, PDF upload/storage and actual reader access checks.
+- Deploy and verify the new authentication only after its signing secret is configured. Add password reset, MFA, user management, editing, PDF upload/storage and actual reader access checks.
 - Add Cashfree webhook verification and idempotent entitlement updates, Brevo messaging, backups, monitoring, and a proper production release process.

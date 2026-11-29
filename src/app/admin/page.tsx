@@ -2,9 +2,13 @@ import Link from "next/link";
 import { count, eq } from "drizzle-orm";
 import { blogPosts, magazines } from "@/db/schema";
 import { getDatabase } from "@/lib/database";
+import { requireRole } from "@/lib/authorization";
+import { redirect } from "next/navigation";
 
 export const dynamic = "force-dynamic";
 export default async function AdminHome() {
+  const user = await requireRole(["administrator", "editor"]);
+  if (user.role === "editor") redirect("/admin/blog");
   const db = getDatabase();
   const [magazineCount, storyCount, draftCount] = await Promise.all([
     db.select({ value: count() }).from(magazines).where(eq(magazines.status, "published")),
