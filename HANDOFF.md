@@ -13,7 +13,7 @@ Last updated: 29 November 2026.
 
 - Public homepage, magazine listing, blog listing and individual blog pages. They read published magazines and blog posts from PostgreSQL. Home and public listings contain empty states until content is published.
 - Local admin (`/admin/magazines` and `/admin/blog`) can create drafts or publish new records. Drafts are excluded from public pages. Published content appears on the public site. Admin dashboard counts are database-backed.
-- Local changes implement Better Auth email/password sign-in and database-backed role checks. Administrators can publish magazines and posts; editors can create blog drafts only. Public sign-up is disabled. Each admin page and write action checks authorization. Login has a database-backed rate limit. **These auth changes have not yet been deployed**: the production session-signing secret still requires explicit user approval to save in Vercel.
+- Better Auth email/password sign-in and database-backed role checks are deployed. Administrators can publish magazines and posts; editors can create blog drafts only. Public sign-up is disabled. Each admin page and write action checks authorization. Login has a database-backed rate limit. Unauthenticated visits to `/admin` redirect to `/login`. The first administrator account is provisioned; live signed-in verification is still pending.
 - Reader (`/reader`) is a UI demonstration with four sample pages followed by a lock prompt. It does not load PDFs or enforce payment access. Account pages, ad spaces and subscriptions are previews.
 - The initial migration creates `users`, `magazines`, `issues` and `blog_posts`. A second migration adds Better Auth tables. New blog posts use the authenticated editor's application user ID. Existing test posts may still reference the placeholder editor.
 
@@ -32,7 +32,7 @@ The intended repository is `https://github.com/surelyshubham/hangla_hneshel`, pr
 1. Obtain the intended GitHub repository URL/account and choose the appropriate visibility with the user; initialize the local repository if needed.
 2. Verify `.env.local`, build output, dependencies and other secrets are excluded before committing. Push the reviewed project, lockfile and migration files to the agreed repository.
 3. Confirm Vercel account access and create/import the project. Configure `DATABASE_URL` as a server-side Vercel environment variable from the Neon **test** database without exposing the value in logs or chat. `DATABASE_URL_UNPOOLED` is required only where migrations are run; do not run migrations during every deployment.
-4. Save a unique `BETTER_AUTH_SECRET` as a Vercel Production secret only with the user's explicit approval, and configure `BETTER_AUTH_URL` to the production origin. Deploy and verify login, role restrictions, public pages, and content creation before enabling the hosted admin.
+4. The Vercel Production project has `BETTER_AUTH_SECRET` saved as a secret and `BETTER_AUTH_URL` configured for its production origin. Do not print or commit the secret. Verify live sign-in and content creation with the account owner; reconfigure the origin when changing domains.
 5. Verify the preview is suitable for the intended audience and disclose that it is a test environment. Paid reader access, payments, PDF uploads and account functionality are not implemented.
 
 ## Hostinger migration later
@@ -47,7 +47,7 @@ The existing VPS also hosts Xtra Time services. It runs Ubuntu 24.04, Nginx on p
 
 ## Immediate outstanding work
 
-- Project pushed to `surelyshubham/hangla_hneshel` on `main` and imported into Vercel project `surelyshubhams-projects/hangla_hneshel`. The temporary domain is `https://hanglahneshel.vercel.app`. The Neon test database's pooled `DATABASE_URL` is saved as a Vercel Production secret. The logo fix is live. The currently deployed admin remains disabled; the local authentication changes await approval to save `BETTER_AUTH_SECRET` in Vercel before deployment. Preview-environment deployments do not yet have the required secrets. Empty listings reflect the current test database, not a database error.
+- Project pushed to `surelyshubham/hangla_hneshel` on `main` and imported into Vercel project `surelyshubhams-projects/hangla_hneshel`. The temporary domain is `https://hanglahneshel.vercel.app`. The Neon test database's pooled `DATABASE_URL` and `BETTER_AUTH_SECRET` are saved as Vercel Production secrets. The logo fix and authentication are deployed. Preview-environment deployments do not yet have the required secrets. Empty listings reflect the current test database, not a database error.
 - Production build passed on 29 November after rerunning with suitable permissions; the initial sandboxed run failed to create a `.next` directory.
-- Deploy and verify the new authentication only after its signing secret is configured. Add password reset, MFA, user management, editing, PDF upload/storage and actual reader access checks.
+- Verify production sign-in with the administrator. Add password reset, MFA, user management, editing, PDF upload/storage and actual reader access checks.
 - Add Cashfree webhook verification and idempotent entitlement updates, Brevo messaging, backups, monitoring, and a proper production release process.
