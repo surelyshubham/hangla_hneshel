@@ -44,7 +44,7 @@ export async function finishPdfUpload(form:FormData):Promise<Result> {
     const data=Buffer.concat(parts.map(p=>p.data));
     if(data.length!==upload.size||!validPdfHeader(data)) return {error:"সঠিক PDF ফাইল দিন।"};
     let pageCount:number;
-    try {pageCount=await countPdfPages(data);} catch {return {error:"PDF পড়া যায়নি। পাসওয়ার্ড ছাড়া বৈধ PDF দিন (সর্বোচ্চ ২০০ পৃষ্ঠা)।"};}
+    try {pageCount=await countPdfPages(data);} catch (error) {console.error("PDF validation failed:",error instanceof Error ? `${error.name}: ${error.message}` : "unknown error");return {error:"PDF পড়া যায়নি। পাসওয়ার্ড ছাড়া বৈধ PDF দিন (সর্বোচ্চ ২০০ পৃষ্ঠা)।"};}
     const created=await db.transaction(async tx=>{
       const claimed=await tx.delete(pdfUploads).where(and(eq(pdfUploads.id,uploadId),eq(pdfUploads.userId,user.id))).returning({id:pdfUploads.id});
       if(!claimed.length) throw new Error("Upload already used");

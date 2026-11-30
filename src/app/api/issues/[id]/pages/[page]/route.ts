@@ -17,5 +17,5 @@ export async function GET(_request:Request,{params}:{params:Promise<{id:string;p
     if(!pdf) return new Response(null,{status:404});
     const image=await renderPdfPage(pdf.data,Number(page));
     return new Response(new Uint8Array(image),{headers:{"Content-Type":"image/webp","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff","Content-Disposition":"inline"}});
-  } catch {return new Response(null,{status:503,headers:{"Cache-Control":"no-store"}});}
+  } catch (error) {console.error("PDF page rendering failed:",error instanceof Error ? `${error.name}: ${error.message}` : "unknown error");return new Response(null,{status:503,headers:{"Cache-Control":"no-store"}});}
 }
