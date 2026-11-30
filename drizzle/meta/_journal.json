@@ -29,6 +29,13 @@
       "when": 1795960071332,
       "tag": "0003_married_puppet_master",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796015150758,
+      "tag": "0004_superb_the_hood",
+      "breakpoints": true
     }
   ]
 }

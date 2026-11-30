@@ -1,13 +1,13 @@
 # হ্যাংলা হেঁশেল — project handoff
 
-Last updated: 29 November 2026.
+Last updated: 30 November 2026.
 
 ## Project and decisions
 
 - A Bengali-only digital magazine storefront with blog content and space for advertising. The supplied হ্যাংলা হেঁশেল logo is in `public/hangla-logo.jpg` and the interface uses Tiro Bangla.
 - Next.js App Router, TypeScript, Drizzle ORM and PostgreSQL. No separate Express server. Docker is not required for the app.
 - Neon PostgreSQL 17 is the current **test database**. The project `hangla-magazine-test` is in the Singapore region. Later, the app and database are intended to move to the existing Hostinger VPS.
-- Intended future integrations: Cashfree payments, Brevo email, PDF reading and magazine entitlements. Restaurant directory is a later phase.
+- Intended future integrations: Cashfree payments, Brevo email and magazine entitlements. Restaurant directory is a later phase.
 
 ## What is implemented
 
@@ -17,7 +17,9 @@ Last updated: 29 November 2026.
 - Blog images are validated, resized, converted to WebP and stored in PostgreSQL, with a 700 KB upload limit. Rich text is sanitized on save and rendering. These database-backed assets migrate with PostgreSQL; plan dedicated object storage and lifecycle management if media volume grows.
 - Better Auth email/password sign-in and database-backed role checks are deployed. Administrators can publish magazines and posts; editors can create blog drafts only. Public sign-up is disabled. Each admin page and write action checks authorization. Login has a database-backed rate limit. Unauthenticated visits to `/admin` redirect to `/login`. The first administrator signed in successfully and the dashboard was verified on the live site.
 - Administrators can upload, edit, activate and delete advertisements at `/admin/ads`. One selected banner appears in the shared ad spaces across the site; when none is active, the placeholder appears. Images (JPEG, PNG or WebP, up to 700 KB) are validated, converted to WebP and stored in PostgreSQL. Ad scheduling, per-placement selection and analytics are not implemented. Consider dedicated object storage if advertising volume grows.
-- Reader (`/reader`) is a UI demonstration with four sample pages followed by a lock prompt. It does not load PDFs or enforce payment access. Customer account pages and subscriptions are previews; the admin sidebar links to the customer panel at `/account`.
+- Administrators upload PDF issues under `/admin/issues`, selecting an existing magazine, title, issue number, free or premium status, preview limit and draft or published state. Uploads are chunked to fit Vercel request limits; the current limits are 20 MB and 200 pages. Issues can be published or returned to draft, and preview settings can be edited. Only issues belonging to published magazines appear at `/magazines`.
+- Uploaded PDFs are stored privately as PostgreSQL bytes. `/reader/<issue-id>` displays individual server-rendered page images, with direct page entry, zoom, page-turn animation and optional sound. The page endpoint checks publication and preview access server-side and does not return the original PDF. Premium pages beyond the preview are denied to everyone until actual payment and entitlement checks are implemented. Screenshots, screen recording, image saving and photography cannot be reliably blocked by web code. Image-only output is also not a full accessible text alternative.
+- `/reader` remains the original four-page demonstration. Customer account pages and subscriptions are previews; the admin sidebar links to the customer panel at `/account`.
 - The initial migration creates `users`, `magazines`, `issues` and `blog_posts`. Later migrations add Better Auth tables, advertisements, categories, navigation and content images. New blog posts use the authenticated editor's application user ID. Existing test posts may still reference the placeholder editor.
 
 ## Local setup
@@ -36,7 +38,7 @@ The intended repository is `https://github.com/surelyshubham/hangla_hneshel`, pr
 2. Verify `.env.local`, build output, dependencies and other secrets are excluded before committing. Push the reviewed project, lockfile and migration files to the agreed repository.
 3. Confirm Vercel account access and create/import the project. Configure `DATABASE_URL` as a server-side Vercel environment variable from the Neon **test** database without exposing the value in logs or chat. `DATABASE_URL_UNPOOLED` is required only where migrations are run; do not run migrations during every deployment.
 4. The Vercel Production project has `BETTER_AUTH_SECRET` saved as a secret and `BETTER_AUTH_URL` configured for its production origin. Do not print or commit the secret. Verify live sign-in and content creation with the account owner; reconfigure the origin when changing domains.
-5. Verify the preview is suitable for the intended audience and disclose that it is a test environment. Paid reader access, payments, PDF uploads and account functionality are not implemented.
+5. Verify the preview is suitable for the intended audience and disclose that it is a test environment. Paid reader access, payments and customer account functionality are not implemented. PDF uploads and free previews are test features.
 
 ## Hostinger migration later
 
@@ -52,5 +54,5 @@ The existing VPS also hosts Xtra Time services. It runs Ubuntu 24.04, Nginx on p
 
 - Project pushed to `surelyshubham/hangla_hneshel` on `main` and imported into Vercel project `surelyshubhams-projects/hangla_hneshel`. The temporary domain is `https://hanglahneshel.vercel.app`. The Neon test database's pooled `DATABASE_URL` and `BETTER_AUTH_SECRET` are saved as Vercel Production secrets. The logo fix and authentication are deployed. Preview-environment deployments do not yet have the required secrets. Empty listings reflect the current test database, not a database error.
 - Production build passed on 29 November after rerunning with suitable permissions; the initial sandboxed run failed to create a `.next` directory.
-- Add password reset, MFA, user management, magazine editing, PDF upload/storage and actual reader access checks. The customer panel is still a preview.
+- Add password reset, MFA, user management, magazine editing, accessible text alternatives and paid reader entitlement checks. Consider dedicated private object storage and upload cleanup/monitoring as PDF volume grows. The customer panel is still a preview.
 - Add Cashfree webhook verification and idempotent entitlement updates, Brevo messaging, backups, monitoring, and a proper production release process.

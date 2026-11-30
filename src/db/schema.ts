@@ -54,6 +54,7 @@ export const issues = pgTable("issues", {
   slug: varchar("slug", { length: 220 }).notNull().unique(),
   issueNumber: integer("issue_number").notNull(),
   pdfObjectKey: text("pdf_object_key"),
+  pageCount: integer("page_count").notNull().default(0),
   previewPageCount: integer("preview_page_count").notNull().default(4),
   isPremium: boolean("is_premium").notNull().default(true),
   priceInPaisa: integer("price_in_paisa").notNull().default(0),
@@ -61,6 +62,23 @@ export const issues = pgTable("issues", {
   publishedAt: timestamp("published_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+export const issuePdfs = pgTable("issue_pdfs", {
+  issueId: uuid("issue_id").primaryKey().references(() => issues.id, { onDelete: "cascade" }),
+  data: bytea("data").notNull(),
+});
+export const pdfUploads = pgTable("pdf_uploads", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id").notNull().references(() => users.id),
+  size: integer("size").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+export const pdfUploadChunks = pgTable("pdf_upload_chunks", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  uploadId: uuid("upload_id").notNull().references(() => pdfUploads.id, { onDelete:"cascade" }),
+  part: integer("part").notNull(),
+  data: bytea("data").notNull(),
+}, table=>[uniqueIndex("pdf_upload_part_unique").on(table.uploadId,table.part)]);
 
 export const categories = pgTable("categories", {
   id: uuid("id").defaultRandom().primaryKey(),
