@@ -66,3 +66,6 @@ The homepage shows the three newest published issues with reader links and previ
 Administrators can edit an issue's parent magazine, title, issue number, access type and preview limit under `/admin/issues`. Its PDF can be replaced separately using the chunked uploader, which validates the file before atomically replacing the stored PDF. The issue ID, reader URL and publication status remain unchanged. When the replacement has fewer pages, the preview limit is capped to the new page count. No PDF version history is retained.
 
 The login, sample reader, PDF reader and not-found pages use the shared site logo. Public, account and admin layouts also display the logo; keep it visible when adding new page layouts.
+## Homepage slides and issue covers
+
+Administrators can manage homepage slides under `/admin/hero`, including image, title, description, internal link, order and active state. The original homepage hero remains the fallback when no slide is active. In `/admin/issues`, expand an issue and upload or remove its cover image; without a custom cover the public card uses the first preview page when permitted. Images are limited to 700 KB and converted to WebP. Run the Drizzle migrations before deploying this version.

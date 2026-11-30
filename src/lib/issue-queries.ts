@@ -1,6 +1,6 @@
 import "server-only";
-import { and,desc,eq } from "drizzle-orm";
-import { issues,magazines } from "@/db/schema";
+import { and,desc,eq,sql } from "drizzle-orm";
+import { issues,magazines,issueCovers } from "@/db/schema";
 import { getDatabase } from "@/lib/database";
-export function publishedIssues(limit?:number){const query=getDatabase().select({id:issues.id,title:issues.title,magazineTitle:magazines.title,issueNumber:issues.issueNumber,pageCount:issues.pageCount,isPremium:issues.isPremium,previewPageCount:issues.previewPageCount}).from(issues).innerJoin(magazines,eq(issues.magazineId,magazines.id)).where(and(eq(issues.status,"published"),eq(magazines.status,"published"))).orderBy(desc(issues.publishedAt),desc(issues.createdAt));return limit ? query.limit(limit) : query;}
+export function publishedIssues(limit?:number){const query=getDatabase().select({id:issues.id,title:issues.title,magazineTitle:magazines.title,issueNumber:issues.issueNumber,pageCount:issues.pageCount,isPremium:issues.isPremium,previewPageCount:issues.previewPageCount,hasCover:sql<boolean>`exists (select 1 from ${issueCovers} where ${issueCovers.issueId} = ${issues.id})`}).from(issues).innerJoin(magazines,eq(issues.magazineId,magazines.id)).where(and(eq(issues.status,"published"),eq(magazines.status,"published"))).orderBy(desc(issues.publishedAt),desc(issues.createdAt));return limit ? query.limit(limit) : query;}
 export async function publishedIssue(id:string){if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))return undefined;const [item]=await getDatabase().select({id:issues.id,title:issues.title,magazineTitle:magazines.title,previewPageCount:issues.previewPageCount,pageCount:issues.pageCount,isPremium:issues.isPremium}).from(issues).innerJoin(magazines,eq(issues.magazineId,magazines.id)).where(and(eq(issues.id,id),eq(issues.status,"published"),eq(magazines.status,"published"))).limit(1);return item;}

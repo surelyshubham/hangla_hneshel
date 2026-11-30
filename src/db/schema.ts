@@ -67,6 +67,21 @@ export const issuePdfs = pgTable("issue_pdfs", {
   issueId: uuid("issue_id").primaryKey().references(() => issues.id, { onDelete: "cascade" }),
   data: bytea("data").notNull(),
 });
+export const issueCovers = pgTable("issue_covers", {
+  issueId: uuid("issue_id").primaryKey().references(() => issues.id, { onDelete: "cascade" }),
+  imageData: bytea("image_data").notNull(),
+});
+export const heroSlides = pgTable("hero_slides", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  title: varchar("title", { length: 160 }).notNull(),
+  description: text("description").notNull().default(""),
+  linkText: varchar("link_text", { length: 80 }).notNull().default(""),
+  href: text("href").notNull().default(""),
+  position: integer("position").notNull().default(0),
+  active: boolean("active").notNull().default(false),
+  imageData: bytea("image_data").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
 export const pdfUploads = pgTable("pdf_uploads", {
   id: uuid("id").defaultRandom().primaryKey(),
   userId: uuid("user_id").notNull().references(() => users.id),

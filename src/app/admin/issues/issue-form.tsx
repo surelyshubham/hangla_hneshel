@@ -1,7 +1,7 @@
 "use client";
 import { useActionState, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { startPdfUpload,uploadPdfChunk,finishPdfUpload,changeIssueStatus,updateIssueSettings,replaceIssuePdf } from "./actions";
+import { startPdfUpload,uploadPdfChunk,finishPdfUpload,changeIssueStatus,updateIssueSettings,replaceIssuePdf,saveIssueCover,removeIssueCover } from "./actions";
 import { MAX_PDF_BYTES,PDF_CHUNK_BYTES } from "@/lib/reader-rules";
 import { PendingLabel } from "@/app/components/loading-indicator";
 type Magazine={id:string;title:string;status:string};
@@ -46,8 +46,14 @@ export function IssueSettings({id,title,issueNumber,magazineId,magazines,preview
       <label>প্রিভিউ পৃষ্ঠা<input name="preview" type="number" min="0" max={pageCount} defaultValue={preview} required/></label>
       <button className="btn light" disabled={pending}><PendingLabel pending={pending} label="সংরক্ষণ হচ্ছে…">তথ্য সংরক্ষণ</PendingLabel></button>{state.message && <p role="status">{state.message}</p>}
     </form>
-    <ReplacePdf id={id} title={title}/>
+    <CoverForm id={id} title={title}/><ReplacePdf id={id} title={title}/>
   </details>;
+}
+
+function CoverForm({id,title}:{id:string;title:string}) {
+  const [state,action,pending]=useActionState(saveIssueCover,{message:""});
+  const [removed,remove,removing]=useActionState(removeIssueCover,{message:""});
+  return <><form action={action} className="content-form" aria-label={`${title} প্রচ্ছদ`}><input type="hidden" name="id" value={id}/><label>প্রচ্ছদের ছবি<input type="file" name="image" accept="image/jpeg,image/png,image/webp" required/></label><small>JPEG, PNG বা WebP; সর্বোচ্চ ৭০০ KB। নতুন ছবি দিলে আগেরটি বদলে যাবে।</small><button className="btn light" disabled={pending}><PendingLabel pending={pending} label="সংরক্ষণ হচ্ছে…">প্রচ্ছদ সংরক্ষণ</PendingLabel></button>{state.message&&<p role="status">{state.message}</p>}</form><form action={remove}><input type="hidden" name="id" value={id}/><button className="btn light" disabled={removing}>নিজস্ব প্রচ্ছদ সরান</button>{removed.message&&<p role="status">{removed.message}</p>}</form></>;
 }
 
 function ReplacePdf({id,title}:{id:string;title:string}) {

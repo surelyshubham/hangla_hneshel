@@ -3,7 +3,7 @@ import Image from "next/image";
 import { requireRole } from "@/lib/authorization";
 import SignOut from "./sign-out";
 
-const links = [["/admin", "ওভারভিউ"], ["/admin/magazines", "ম্যাগাজিন"], ["/admin/issues", "সংখ্যা"], ["/admin/blog", "ব্লগ লেখা"], ["/admin/categories", "বিভাগ"], ["/admin/menus", "মেনু"], ["/admin/readers", "পাঠক"], ["/admin/subscriptions", "সাবস্ক্রিপশন"], ["/admin/payments", "পেমেন্ট"], ["/admin/ads", "বিজ্ঞাপন"]];
+const links = [["/admin", "ওভারভিউ"], ["/admin/hero", "হোমপেজ স্লাইড"], ["/admin/magazines", "ম্যাগাজিন"], ["/admin/issues", "সংখ্যা"], ["/admin/blog", "ব্লগ লেখা"], ["/admin/categories", "বিভাগ"], ["/admin/menus", "মেনু"], ["/admin/readers", "পাঠক"], ["/admin/subscriptions", "সাবস্ক্রিপশন"], ["/admin/payments", "পেমেন্ট"], ["/admin/ads", "বিজ্ঞাপন"]];
 
 export default async function AdminLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const user = await requireRole(["administrator", "editor"]);

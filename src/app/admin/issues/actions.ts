@@ -2,13 +2,19 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, gte, lt, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { issuePdfs, issues, magazines, pdfUploadChunks, pdfUploads } from "@/db/schema";
+import { issueCovers, issuePdfs, issues, magazines, pdfUploadChunks, pdfUploads } from "@/db/schema";
 import { getDatabase } from "@/lib/database";
 import { requireRole } from "@/lib/authorization";
 import { countPdfPages } from "@/lib/pdf-server";
 import { MAX_PDF_BYTES, PDF_CHUNK_BYTES, validPdfHeader } from "@/lib/reader-rules";
+import { prepareAdminImage } from "@/lib/admin-image";
 
 const validId=(id:string)=>/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+export async function saveIssueCover(_state:{message:string},form:FormData):Promise<{message:string}>{
+  await requireRole(["administrator"]);const id=String(form.get("id")??"");if(!validId(id))return {message:"সংখ্যাটি পাওয়া যায়নি।"};
+  try{const data=await prepareAdminImage(form.get("image"));await getDatabase().insert(issueCovers).values({issueId:id,imageData:data}).onConflictDoUpdate({target:issueCovers.issueId,set:{imageData:data}});revalidatePath("/");revalidatePath("/magazines");revalidatePath("/admin/issues");return {message:"প্রচ্ছদের ছবি সংরক্ষিত হয়েছে।"};}catch{return {message:"ছবি সংরক্ষণ করা যায়নি। JPEG, PNG বা WebP (সর্বোচ্চ ৭০০ KB) দিন।"};}
+}
+export async function removeIssueCover(_state:{message:string},form:FormData):Promise<{message:string}>{await requireRole(["administrator"]);const id=String(form.get("id")??"");if(!validId(id))return {message:"সংখ্যাটি পাওয়া যায়নি।"};try{await getDatabase().delete(issueCovers).where(eq(issueCovers.issueId,id));revalidatePath("/");revalidatePath("/magazines");revalidatePath("/admin/issues");return {message:"প্রচ্ছদের ছবি সরানো হয়েছে।"};}catch{return {message:"ছবি সরানো যায়নি।"};}}
 type Result={error?:string; uploadId?:string; issueId?:string};
 export async function startPdfUpload(size:number):Promise<Result> {
   const user=await requireRole(["administrator"]);
