@@ -4,6 +4,7 @@ import Link from "@/app/components/pending-link";
 import Image from "next/image";
 import AdSlot from "@/app/components/ad-slot";
 import { LoadingIndicator } from "@/app/components/loading-indicator";
+import SiteLogo from "@/app/components/site-logo";
 
 type Issue={id:string;title:string;magazineTitle:string;previewPageCount:number;pageCount:number;isPremium:boolean};
 function playTurn(){
@@ -16,7 +17,7 @@ export default function PdfReader({issue}:{issue:Issue}) {
   function go(next:number){if(!Number.isInteger(next)||next<1||next>issue.pageCount){setError(`১ থেকে ${number.format(issue.pageCount)} পর্যন্ত একটি পৃষ্ঠা নম্বর দিন।`);return;}if(next===page){setError("");return;}setDirection(next>page?"forward":"back");setImageError(false);setImageLoaded(false);setPage(next);setInput(String(next));setError("");if(sound)playTurn();}
   function jump(event:FormEvent<HTMLFormElement>){event.preventDefault();const normalized=input.replace(/[০-৯]/g,c=>String("০১২৩৪৫৬৭৮৯".indexOf(c)));if(!/^[0-9]+$/.test(normalized)){setError("সঠিক পৃষ্ঠা নম্বর দিন।");return;}go(Number(normalized));}
   return <main className="reader-page pdf-reader">
-    <header className="reader-header"><Link className="reader-back" href="/magazines">← ম্যাগাজিনে ফিরুন</Link><div><strong>{issue.title}</strong><small>{issue.magazineTitle}</small></div><Link className="reader-subscribe" href="/subscribe">সাবস্ক্রিপশন</Link></header>
+    <header className="reader-header"><div className="reader-header-start"><SiteLogo className="brand-logo reader-logo"/><Link className="reader-back" href="/magazines">← ম্যাগাজিনে ফিরুন</Link></div><div className="reader-heading"><strong>{issue.title}</strong><small>{issue.magazineTitle}</small></div><Link className="reader-subscribe" href="/subscribe">সাবস্ক্রিপশন</Link></header>
     {issue.isPremium && <div className="reader-banner">প্রথম {number.format(issue.previewPageCount)} পৃষ্ঠা বিনামূল্যে। বাকি পৃষ্ঠার জন্য পেমেন্ট সুবিধা শীঘ্রই আসছে।</div>}
     <div className="pdf-toolbar"><div className="reader-paging"><button type="button" disabled={page===1} onClick={()=>go(page-1)} aria-label="আগের পাতা">←</button><span aria-live="polite">পৃষ্ঠা {number.format(page)} / {number.format(issue.pageCount)}</span><button type="button" disabled={page===issue.pageCount} onClick={()=>go(page+1)} aria-label="পরের পাতা">→</button></div><form onSubmit={jump} className="page-jump"><label htmlFor="page-number">পৃষ্ঠা নম্বর</label><input id="page-number" type="text" inputMode="numeric" value={input} onChange={e=>setInput(e.target.value)} aria-describedby={error ? "page-error":undefined}/><button type="submit">যান</button></form><div className="reader-paging"><button type="button" disabled={zoom===80} onClick={()=>setZoom(zoom-10)} aria-label="ছোট করুন">−</button><span>{zoom}%</span><button type="button" disabled={zoom===140} onClick={()=>setZoom(zoom+10)} aria-label="বড় করুন">+</button></div><button type="button" className="sound-toggle" aria-pressed={sound} onClick={()=>setSound(!sound)}>{sound ? "🔊 শব্দ চালু" : "🔇 শব্দ বন্ধ"}</button></div>
     {error && <p id="page-error" role="alert" className="page-error">{error}</p>}

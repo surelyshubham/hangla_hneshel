@@ -3,6 +3,7 @@
 import Link from "@/app/components/pending-link";
 import { useState } from "react";
 import AdSlot from "@/app/components/ad-slot";
+import SiteLogo from "@/app/components/site-logo";
 
 const pages = [
   { label: "প্রচ্ছদ", title: "রান্নাঘরের গল্প", subtitle: "বর্ষা সংখ্যা · ২০২৬", body: "রান্না, স্মৃতি আর বাংলার ঘরের স্বাদ নিয়ে আমাদের বিশেষ আয়োজন।" },
@@ -19,7 +20,7 @@ export default function ReaderPage() {
   const number = new Intl.NumberFormat("bn-BD");
 
   return <main className="reader-page">
-    <header className="reader-header"><Link className="reader-back" href="/magazines">← ম্যাগাজিনে ফিরুন</Link><div><strong>রান্নাঘরের গল্প</strong><small>বর্ষা সংখ্যা · নমুনা পাঠ</small></div><Link className="reader-subscribe" href="/subscribe">সাবস্ক্রিপশন</Link></header>
+    <header className="reader-header"><div className="reader-header-start"><SiteLogo className="brand-logo reader-logo"/><Link className="reader-back" href="/magazines">← ম্যাগাজিনে ফিরুন</Link></div><div className="reader-heading"><strong>রান্নাঘরের গল্প</strong><small>বর্ষা সংখ্যা · নমুনা পাঠ</small></div><Link className="reader-subscribe" href="/subscribe">সাবস্ক্রিপশন</Link></header>
     <div className="reader-banner">এটি রিডারের ডেমো। নমুনা পাতা দেখানো হচ্ছে; আসল PDF ও পেমেন্ট পরে যুক্ত হবে।</div>
     <div className="reader-toolbar"><div className="reader-paging"><button disabled={page === 0} onClick={() => setPage(page - 1)} aria-label="আগের পাতা">←</button><span>{locked ? "প্রিমিয়াম পাতা" : `পাতা ${number.format(page + 1)} / ৪`}</span><button disabled={locked} onClick={() => setPage(page + 1)} aria-label="পরের পাতা">→</button></div><div className="reader-paging"><button disabled={zoom === 80} onClick={() => setZoom(zoom - 10)} aria-label="ছোট করুন">−</button><span>{zoom}%</span><button disabled={zoom === 120} onClick={() => setZoom(zoom + 10)} aria-label="বড় করুন">＋</button></div></div>
     <div className="reader-stage"><article className={`reader-sheet ${page === 0 ? "reader-cover" : ""} ${locked ? "reader-locked" : ""}`} style={{ width: `calc(min(560px, 100vw - 32px) * ${zoom / 100})` }}>

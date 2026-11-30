@@ -64,3 +64,5 @@ The existing VPS also hosts Xtra Time services. It runs Ubuntu 24.04, Nginx on p
 The homepage shows the three newest published issues with reader links and preview covers. Both the parent magazine and the issue must be published to be visible. Administrators can change a magazine’s publication status at `/admin/magazines`; `/admin/issues` warns when a parent magazine is still a draft. The reader continues to enforce preview limits on the server.
 
 Administrators can edit an issue's parent magazine, title, issue number, access type and preview limit under `/admin/issues`. Its PDF can be replaced separately using the chunked uploader, which validates the file before atomically replacing the stored PDF. The issue ID, reader URL and publication status remain unchanged. When the replacement has fewer pages, the preview limit is capped to the new page count. No PDF version history is retained.
+
+The login, sample reader, PDF reader and not-found pages use the shared site logo. Public, account and admin layouts also display the logo; keep it visible when adding new page layouts.

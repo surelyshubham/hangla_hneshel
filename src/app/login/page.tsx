@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
 import AdSlot from "@/app/components/ad-slot";
 import { PendingLabel } from "@/app/components/loading-indicator";
+import SiteLogo from "@/app/components/site-logo";
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
@@ -21,5 +22,5 @@ export default function LoginPage() {
     } catch { setMessage("লগইন করা যায়নি। পরে আবার চেষ্টা করুন।"); }
     finally { setPending(false); }
   }
-  return <main className="shell section"><Link className="text-link" href="/">← হোমে ফিরুন</Link><div className="login-panel"><span className="eyebrow">হ্যাংলা হেঁশেল</span><h1 className="section-title">লগইন করুন</h1><p className="muted">সম্পাদক বা প্রশাসক অ্যাকাউন্ট দিয়ে প্রবেশ করুন।</p><form onSubmit={submit} className="content-form"><label>ইমেল<input type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)} /></label><label>পাসওয়ার্ড<input type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)} /></label><button className="btn dark" disabled={pending}><PendingLabel pending={pending} label="লগইন হচ্ছে…">লগইন</PendingLabel></button>{message && <p className="form-error" role="alert">{message}</p>}</form></div><AdSlot className="ad-spaced" /></main>;
+  return <><header className="simple-brand-header"><div className="shell"><SiteLogo /></div></header><main className="shell section"><Link className="text-link" href="/">← হোমে ফিরুন</Link><div className="login-panel"><span className="eyebrow">হ্যাংলা হেঁশেল</span><h1 className="section-title">লগইন করুন</h1><p className="muted">সম্পাদক বা প্রশাসক অ্যাকাউন্ট দিয়ে প্রবেশ করুন।</p><form onSubmit={submit} className="content-form"><label>ইমেল<input type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)} /></label><label>পাসওয়ার্ড<input type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)} /></label><button className="btn dark" disabled={pending}><PendingLabel pending={pending} label="লগইন হচ্ছে…">লগইন</PendingLabel></button>{message && <p className="form-error" role="alert">{message}</p>}</form></div><AdSlot className="ad-spaced" /></main></>;
 }
