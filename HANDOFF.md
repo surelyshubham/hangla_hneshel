@@ -58,3 +58,7 @@ The existing VPS also hosts Xtra Time services. It runs Ubuntu 24.04, Nginx on p
 - Production build passed on 29 November after rerunning with suitable permissions; the initial sandboxed run failed to create a `.next` directory.
 - Add password reset, MFA, user management, magazine editing, accessible text alternatives and paid reader entitlement checks. Consider dedicated private object storage and upload cleanup/monitoring as PDF volume grows. The customer panel is still a preview.
 - Add Cashfree webhook verification and idempotent entitlement updates, Brevo messaging, backups, monitoring, and a proper production release process.
+
+## Issue publication and homepage
+
+The homepage shows the three newest published issues with reader links and preview covers. Both the parent magazine and the issue must be published to be visible. Administrators can change a magazine’s publication status at `/admin/magazines`; `/admin/issues` warns when a parent magazine is still a draft. The reader continues to enforce preview limits on the server.

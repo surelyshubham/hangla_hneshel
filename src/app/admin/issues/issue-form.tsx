@@ -27,6 +27,7 @@ export function IssueForm({magazines}:{magazines:Magazine[]}) {
     <label>পাঠের ধরন<select name="premium" defaultValue="true"><option value="true">প্রিমিয়াম — নির্দিষ্ট পৃষ্ঠা ফ্রি প্রিভিউ</option><option value="false">সম্পূর্ণ বিনামূল্যে</option></select></label>
     <label>বিনামূল্যের প্রিভিউ পৃষ্ঠা<input name="preview" type="number" min="0" max="200" defaultValue="4" required/></label>
     <label>অবস্থা<select name="status" defaultValue="draft"><option value="draft">খসড়া</option><option value="published">প্রকাশ করুন</option></select></label>
+    <small>পাঠকের কাছে দেখতে ম্যাগাজিন এবং সংখ্যাটি দুটিই প্রকাশিত হতে হবে।</small>
     <small>প্রিমিয়াম সংখ্যায় প্রিভিউয়ের পরের পৃষ্ঠাগুলো লক থাকবে। পেমেন্ট ও গ্রাহকের প্রবেশাধিকার এখনো চালু হয়নি।</small>
     <button type="submit" className="btn dark" disabled={busy||!magazines.length}><PendingLabel pending={busy} label="অপেক্ষা করুন…">PDF আপলোড ও সংরক্ষণ করুন</PendingLabel></button>
     {busy && <progress max={100} value={progress} aria-label="PDF আপলোডের অগ্রগতি"/>}{message && <p role="status">{message}</p>}
