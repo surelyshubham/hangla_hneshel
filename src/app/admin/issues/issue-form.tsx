@@ -1,7 +1,7 @@
 "use client";
 import { useActionState, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { startPdfUpload,uploadPdfChunk,finishPdfUpload,changeIssueStatus,updateIssueSettings } from "./actions";
+import { startPdfUpload,uploadPdfChunk,finishPdfUpload,changeIssueStatus,updateIssueSettings,replaceIssuePdf } from "./actions";
 import { MAX_PDF_BYTES,PDF_CHUNK_BYTES } from "@/lib/reader-rules";
 import { PendingLabel } from "@/app/components/loading-indicator";
 type Magazine={id:string;title:string;status:string};
@@ -34,4 +34,42 @@ export function IssueForm({magazines}:{magazines:Magazine[]}) {
   </form>;
 }
 export function StatusForm({id,status}:{id:string;status:string}){const [state,action,pending]=useActionState(changeIssueStatus,{message:""});return <form action={action}><input type="hidden" name="id" value={id}/><input type="hidden" name="status" value={status==="published"?"draft":"published"}/><button className="btn light" disabled={pending}><PendingLabel pending={pending} label="পরিবর্তন হচ্ছে…">{status==="published"?"খসড়া করুন":"প্রকাশ করুন"}</PendingLabel></button>{state.message && <small role="status">{state.message}</small>}</form>;}
-export function IssueSettings({id,title,preview,isPremium,pageCount}:{id:string;title:string;preview:number;isPremium:boolean;pageCount:number}){const [state,action,pending]=useActionState(updateIssueSettings,{message:""});return <details><summary>সংখ্যার তথ্য বদলান</summary><form action={action} className="content-form"><input type="hidden" name="id" value={id}/><label>সংখ্যার নাম<input name="title" defaultValue={title} maxLength={200} required/></label><label>পাঠের ধরন<select name="premium" defaultValue={String(isPremium)}><option value="true">প্রিমিয়াম</option><option value="false">সম্পূর্ণ বিনামূল্যে</option></select></label><label>প্রিভিউ পৃষ্ঠা<input name="preview" type="number" min="0" max={pageCount} defaultValue={preview} required/></label><button className="btn light" disabled={pending}><PendingLabel pending={pending} label="সংরক্ষণ হচ্ছে…">তথ্য সংরক্ষণ</PendingLabel></button>{state.message && <p role="status">{state.message}</p>}</form></details>;}
+export function IssueSettings({id,title,issueNumber,magazineId,magazines,preview,isPremium,pageCount}:{id:string;title:string;issueNumber:number;magazineId:string;magazines:Magazine[];preview:number;isPremium:boolean;pageCount:number}){
+  const [state,action,pending]=useActionState(updateIssueSettings,{message:""});
+  return <details><summary>সংখ্যা সম্পাদনা করুন</summary>
+    <form action={action} className="content-form" aria-label={`${title} সংখ্যার তথ্য সম্পাদনা`}>
+      <input type="hidden" name="id" value={id}/>
+      <label>ম্যাগাজিন<select name="magazineId" defaultValue={magazineId} required>{magazines.map(m=><option key={m.id} value={m.id}>{m.title}{m.status!=="published"?" (খসড়া)":""}</option>)}</select></label>
+      <label>সংখ্যার নাম<input name="title" defaultValue={title} maxLength={200} required/></label>
+      <label>সংখ্যা নম্বর<input name="issueNumber" type="number" min="1" max="99999" defaultValue={issueNumber} required/></label>
+      <label>পাঠের ধরন<select name="premium" defaultValue={String(isPremium)}><option value="true">প্রিমিয়াম</option><option value="false">সম্পূর্ণ বিনামূল্যে</option></select></label>
+      <label>প্রিভিউ পৃষ্ঠা<input name="preview" type="number" min="0" max={pageCount} defaultValue={preview} required/></label>
+      <button className="btn light" disabled={pending}><PendingLabel pending={pending} label="সংরক্ষণ হচ্ছে…">তথ্য সংরক্ষণ</PendingLabel></button>{state.message && <p role="status">{state.message}</p>}
+    </form>
+    <ReplacePdf id={id} title={title}/>
+  </details>;
+}
+
+function ReplacePdf({id,title}:{id:string;title:string}) {
+  const [message,setMessage]=useState(""),[busy,setBusy]=useState(false),[progress,setProgress]=useState(0);
+  const router=useRouter();
+  async function submit(event:FormEvent<HTMLFormElement>) {
+    event.preventDefault();const form=event.currentTarget,file=new FormData(form).get("pdf");
+    if(!(file instanceof File)||!file.size||file.size>MAX_PDF_BYTES){setMessage("সর্বোচ্চ ২০ MB-এর PDF নির্বাচন করুন।");return;}
+    setBusy(true);setProgress(0);setMessage("PDF আপলোড হচ্ছে…");
+    try {
+      const start=await startPdfUpload(file.size);if(!start.uploadId)throw Error(start.error);
+      const total=Math.ceil(file.size/PDF_CHUNK_BYTES);
+      for(let i=0;i<total;i++){const chunk=new FormData();chunk.set("uploadId",start.uploadId);chunk.set("part",String(i));chunk.set("chunk",file.slice(i*PDF_CHUNK_BYTES,Math.min(file.size,(i+1)*PDF_CHUNK_BYTES)),"part.pdf");const result=await uploadPdfChunk(chunk);if(result.error)throw Error(result.error);setProgress(Math.round((i+1)*100/total));}
+      const values=new FormData();values.set("uploadId",start.uploadId);values.set("issueId",id);setMessage("PDF যাচাই ও সংরক্ষণ হচ্ছে…");
+      const result=await replaceIssuePdf(values);if(!result.issueId)throw Error(result.error);
+      form.reset();setMessage("নতুন PDF সংরক্ষিত হয়েছে।");router.refresh();
+    } catch(error){setMessage(error instanceof Error && error.message?error.message:"PDF বদলানো যায়নি। আবার চেষ্টা করুন।");} finally {setBusy(false);}
+  }
+  return <form className="content-form" onSubmit={submit} aria-label={`${title} PDF বদলান`}>
+    <label>নতুন PDF ফাইল<input type="file" name="pdf" accept="application/pdf,.pdf" required/></label>
+    <small>সর্বোচ্চ ২০ MB ও ২০০ পৃষ্ঠা। নতুন PDF ছোট হলে প্রিভিউ পৃষ্ঠার সীমা নতুন পৃষ্ঠা সংখ্যার সঙ্গে কমবে। সংরক্ষণ করলে পুরনো PDF বদলে যাবে।</small>
+    <button type="submit" className="btn light" disabled={busy}><PendingLabel pending={busy} label="অপেক্ষা করুন…">PDF বদলান</PendingLabel></button>
+    {busy && <progress max={100} value={progress} aria-label="PDF আপলোডের অগ্রগতি"/>}{message && <p role="status">{message}</p>}
+  </form>;
+}

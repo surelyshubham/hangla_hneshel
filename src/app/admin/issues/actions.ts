@@ -1,6 +1,6 @@
 "use server";
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, lt } from "drizzle-orm";
+import { and, asc, eq, gte, lt, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { issuePdfs, issues, magazines, pdfUploadChunks, pdfUploads } from "@/db/schema";
 import { getDatabase } from "@/lib/database";
@@ -61,14 +61,39 @@ export async function changeIssueStatus(_state:{message:string},form:FormData):P
   if(!validId(id)) return {message:"সংখ্যাটি পাওয়া যায়নি।"};
   try {await getDatabase().update(issues).set({status,publishedAt:status==="published"?new Date():null}).where(eq(issues.id,id));revalidatePath("/magazines");revalidatePath("/admin/issues");return {message:"অবস্থা পরিবর্তন হয়েছে।"};} catch {return {message:"অবস্থা পরিবর্তন করা যায়নি।"};}
 }
+
+export async function replaceIssuePdf(form:FormData):Promise<Result> {
+  const user=await requireRole(["administrator"]), uploadId=String(form.get("uploadId")??""), issueId=String(form.get("issueId")??"");
+  if(!validId(uploadId)||!validId(issueId)) return {error:"সংখ্যা বা আপলোডটি সঠিক নয়।"};
+  try {
+    const db=getDatabase(), [upload]=await db.select().from(pdfUploads).where(and(eq(pdfUploads.id,uploadId),eq(pdfUploads.userId,user.id))).limit(1);
+    if(!upload) return {error:"আপলোডের সময় শেষ হয়েছে। আবার চেষ্টা করুন।"};
+    const parts=await db.select().from(pdfUploadChunks).where(eq(pdfUploadChunks.uploadId,uploadId)).orderBy(asc(pdfUploadChunks.part));
+    if(parts.length!==Math.ceil(upload.size/PDF_CHUNK_BYTES)||parts.some((part,index)=>part.part!==index || part.data.length!==Math.min(PDF_CHUNK_BYTES,upload.size-index*PDF_CHUNK_BYTES))) return {error:"PDF সম্পূর্ণ আপলোড হয়নি।"};
+    const data=Buffer.concat(parts.map(part=>part.data));
+    if(data.length!==upload.size||!validPdfHeader(data)) return {error:"সঠিক PDF ফাইল দিন।"};
+    let pageCount:number;
+    try { pageCount=await countPdfPages(data); } catch { return {error:"PDF পড়া যায়নি। পাসওয়ার্ড ছাড়া বৈধ PDF দিন (সর্বোচ্চ ২০০ পৃষ্ঠা)।"}; }
+    await db.transaction(async tx=>{
+      const [claimed]=await tx.delete(pdfUploads).where(and(eq(pdfUploads.id,uploadId),eq(pdfUploads.userId,user.id))).returning({id:pdfUploads.id});
+      if(!claimed) throw new Error("Upload already used");
+      const [issue]=await tx.update(issues).set({pageCount,previewPageCount:sql`LEAST(${issues.previewPageCount}, ${pageCount})`}).where(eq(issues.id,issueId)).returning({id:issues.id});
+      if(!issue) throw new Error("Issue not found");
+      await tx.insert(issuePdfs).values({issueId,data}).onConflictDoUpdate({target:issuePdfs.issueId,set:{data}});
+    });
+    revalidatePath("/"); revalidatePath("/magazines"); revalidatePath("/admin/issues"); revalidatePath(`/reader/${issueId}`);
+    return {issueId};
+  } catch { return {error:"PDF বদলানো যায়নি। আগের PDF অপরিবর্তিত আছে। আবার চেষ্টা করুন।"}; }
+}
 export async function updateIssueSettings(_state:{message:string},form:FormData):Promise<{message:string}> {
   await requireRole(["administrator"]);
-  const id=String(form.get("id")??""), title=String(form.get("title")??"").trim(), preview=Number(form.get("preview")), premium=form.get("premium")==="true";
-  if(!validId(id)||!title||title.length>200||!Number.isInteger(preview)||preview<0||preview>200) return {message:"সঠিক নাম ও প্রিভিউ পৃষ্ঠা লিখুন।"};
+  const id=String(form.get("id")??""), magazineId=String(form.get("magazineId")??""), title=String(form.get("title")??"").trim(), issueNumber=Number(form.get("issueNumber")), preview=Number(form.get("preview")), premium=form.get("premium")==="true";
+  if(!validId(id)||!validId(magazineId)||!title||title.length>200||!Number.isInteger(issueNumber)||issueNumber<1||issueNumber>99999||!Number.isInteger(preview)||preview<0||preview>200) return {message:"সঠিক ম্যাগাজিন, নাম, সংখ্যা ও প্রিভিউ পৃষ্ঠা লিখুন।"};
   try {
     const db=getDatabase(), [issue]=await db.select({pageCount:issues.pageCount}).from(issues).where(eq(issues.id,id)).limit(1);
     if(!issue||!issue.pageCount||preview>issue.pageCount) return {message:"প্রিভিউ পৃষ্ঠা মোট পৃষ্ঠার বেশি হতে পারে না।"};
-    await db.update(issues).set({title,previewPageCount:preview,isPremium:premium}).where(eq(issues.id,id));
-    revalidatePath("/magazines");revalidatePath("/admin/issues");revalidatePath(`/reader/${id}`);return {message:"তথ্য সংরক্ষিত হয়েছে।"};
+    const updated=await db.update(issues).set({magazineId,title,issueNumber,previewPageCount:preview,isPremium:premium}).where(and(eq(issues.id,id),gte(issues.pageCount,preview))).returning({id:issues.id});
+    if(!updated.length) return {message:"পৃষ্ঠা সংখ্যা পরিবর্তিত হয়েছে। প্রিভিউ সীমা যাচাই করে আবার চেষ্টা করুন।"};
+    revalidatePath("/");revalidatePath("/magazines");revalidatePath("/admin/issues");revalidatePath(`/reader/${id}`);return {message:"তথ্য সংরক্ষিত হয়েছে।"};
   } catch {return {message:"তথ্য সংরক্ষণ করা যায়নি।"};}
 }
