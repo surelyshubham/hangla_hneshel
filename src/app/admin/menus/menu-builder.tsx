@@ -7,6 +7,7 @@ import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalList
 import { CSS } from "@dnd-kit/utilities";
 import { flattenMenu, indentMenu, moveMenu, outdentMenu, type MenuItem } from "@/lib/menu-order";
 import { deleteMenu, saveMenu, saveMenuOrder, type State } from "../navigation/actions";
+import { PendingLabel } from "@/app/components/loading-indicator";
 
 type Category = { id:string; name:string; slug:string };
 const empty:State={message:""};
@@ -22,10 +23,10 @@ function MenuFields({ item, categories, position, disabled }: { item?:MenuItem; 
       <label>লিংক<input name="href" required maxLength={2048} defaultValue={item?.href} placeholder="/stories" list={listId} disabled={disabled}/></label>
       <datalist id={listId}><option value="/"/><option value="/stories"/><option value="/magazines"/><option value="/account"/><option value="/subscribe"/>{categories.map(c=><option key={c.id} value={`/stories?category=${c.slug}`}>{c.name}</option>)}</datalist>
       <small>ওয়েবসাইটের লিংক লিখুন, অথবা তালিকা থেকে একটি বিভাগ বেছে নিন।</small>
-      <button className="btn dark" disabled={disabled||pending}>{pending ? "সংরক্ষণ হচ্ছে…" : item ? "তথ্য সংরক্ষণ" : "মেনুতে যোগ করুন"}</button>
+      <button className="btn dark" disabled={disabled||pending}><PendingLabel pending={pending} label="সংরক্ষণ হচ্ছে…">{item ? "তথ্য সংরক্ষণ" : "মেনুতে যোগ করুন"}</PendingLabel></button>
       {state.message && <p role="status" className={state.success ? "form-success":"form-error"}>{state.message}</p>}
     </form>
-    {item && <form action={remove} onSubmit={e=>{if(!window.confirm(`“${item.label}” মেনু থেকে সরাতে চান?`)) e.preventDefault();}}><input type="hidden" name="id" value={item.id}/><button className="menu-delete" disabled={disabled||removing}>মেনু থেকে সরান</button>{removed.message && <p role="status" className={removed.success ? "form-success":"form-error"}>{removed.message}</p>}</form>}
+    {item && <form action={remove} onSubmit={e=>{if(!window.confirm(`“${item.label}” মেনু থেকে সরাতে চান?`)) e.preventDefault();}}><input type="hidden" name="id" value={item.id}/><button className="menu-delete" disabled={disabled||removing}><PendingLabel pending={removing} label="সরানো হচ্ছে…">মেনু থেকে সরান</PendingLabel></button>{removed.message && <p role="status" className={removed.success ? "form-success":"form-error"}>{removed.message}</p>}</form>}
   </div>;
 }
 
@@ -75,7 +76,7 @@ export default function MenuBuilder({initial,categories}:{initial:MenuItem[];cat
   return <>
     <div className="panel-head"><div><h2>মেনু সাজান</h2><p className="muted">⠿ ধরে উপরে বা নিচে টানুন। সাবমেনু করতে একটু ডানে, মূল মেনু করতে বামে টানুন। বোতাম দিয়েও সরাতে পারবেন।</p></div></div>
     <div className="menu-builder-layout"><section className="panel menu-add-panel"><h2>মেনু যোগ করুন</h2>{dirty && <p className="muted">আগে আপনার বিন্যাস সংরক্ষণ করুন।</p>}<MenuFields categories={categories} position={Math.max(-1,...initial.map(i=>i.position))+1} disabled={dirty||pending}/></section>
-    <section className="panel menu-list-panel"><div className="menu-list-heading"><div><h2>আপনার মেনু</h2><span className="muted">সাবমেনু মূল মেনুর নিচে একটু ডানে দেখা যায়।</span></div><button type="button" className="btn dark" onClick={save} disabled={!dirty||pending}>{pending ? "সংরক্ষণ হচ্ছে…":"মেনু সংরক্ষণ করুন"}</button></div>
+    <section className="panel menu-list-panel"><div className="menu-list-heading"><div><h2>আপনার মেনু</h2><span className="muted">সাবমেনু মূল মেনুর নিচে একটু ডানে দেখা যায়।</span></div><button type="button" className="btn dark" onClick={save} disabled={!dirty||pending}><PendingLabel pending={pending} label="সংরক্ষণ হচ্ছে…">মেনু সংরক্ষণ করুন</PendingLabel></button></div>
       {items.length ? <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}><SortableContext items={items.map(i=>i.id)} strategy={verticalListSortingStrategy}><ol className="menu-builder-list">{items.map((item,index)=><SortableItem key={item.id} item={item} persistedItem={baseline.find(row=>row.id===item.id) ?? item} index={index} items={items} dirty={dirty} disabled={pending} onMove={move} categories={categories}/>)}</ol></SortableContext></DndContext> : <p>এখনো মেনু যোগ করা হয়নি।</p>}
       <p role="status" className="menu-status">{status}</p>{dirty && <p className="menu-unsaved">আপনার পরিবর্তন এখনো সংরক্ষিত হয়নি।</p>}
     </section></div>

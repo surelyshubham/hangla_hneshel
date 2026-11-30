@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/app/components/pending-link";
 import { notFound } from "next/navigation";
 const sections: Record<string, {title:string; description:string; empty:string; link:string; label:string}> = {
   library: {title:"আমার সংগ্রহ",description:"আপনার কেনা ও পড়ার জন্য রাখা সংখ্যাগুলো এখানে থাকবে।",empty:"আপনার সংগ্রহ এখনো খালি।",link:"/magazines",label:"ম্যাগাজিন দেখুন"},

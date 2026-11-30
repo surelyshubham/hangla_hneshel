@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/app/components/pending-link";
 import Image from "next/image";
 import { publishedMagazines, publishedStories } from "@/lib/content-queries";
 import SiteHeader from "./components/public-header";

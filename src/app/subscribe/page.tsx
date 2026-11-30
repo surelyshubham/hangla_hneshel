@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/app/components/pending-link";
 import AdSlot from "@/app/components/ad-slot";
 import PublicHeader from "@/app/components/public-header";
 

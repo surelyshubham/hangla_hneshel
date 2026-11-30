@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/app/components/pending-link";
 import Image from "next/image";
 import { requireRole } from "@/lib/authorization";
 import SignOut from "./sign-out";

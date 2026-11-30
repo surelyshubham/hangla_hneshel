@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/app/components/pending-link";
 import { asc } from "drizzle-orm";
 import { categories } from "@/db/schema";
 import { getDatabase } from "@/lib/database";

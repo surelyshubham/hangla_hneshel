@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/app/components/pending-link";
 import { notFound } from "next/navigation";
 import { publishedStory } from "@/lib/content-queries";
 import AdSlot from "@/app/components/ad-slot";

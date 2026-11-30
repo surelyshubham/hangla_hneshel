@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
+import Link from "@/app/components/pending-link";
 import { useEffect, useState } from "react";
 
 type Menu = { id: string; label: string; href: string; parentId: string | null; position: number };

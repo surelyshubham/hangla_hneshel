@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/app/components/pending-link";
 import { useState } from "react";
 import AdSlot from "@/app/components/ad-slot";
 

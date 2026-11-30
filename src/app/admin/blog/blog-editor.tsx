@@ -7,6 +7,7 @@ import Image from "@tiptap/extension-image";
 import { createBlogPost } from "../actions";
 import type { FormState } from "../actions";
 import { uploadContentImage } from "./image-actions";
+import { LoadingIndicator, PendingLabel } from "@/app/components/loading-indicator";
 
 type Post = { id: string; title: string; excerpt: string; body: string; bodyFormat: string; slug: string; categoryId: string | null; status: string };
 type Category = { id: string; name: string };
@@ -15,16 +16,18 @@ export default function BlogEditor({ post, categories, canPublish }: { post?: Po
   const router = useRouter();
   useEffect(()=>{ if(state.success && state.id && !post) router.replace(`/admin/blog?edit=${state.id}`); },[state,post,router]);
   const [imageMessage, setImageMessage] = useState("");
+  const [imageUploading, setImageUploading] = useState(false);
   const initial = post?.bodyFormat === "html" ? post.body : post?.body ? `<p>${post.body.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, "<br>")}</p>` : "";
   const [body, setBody] = useState(initial);
   const editor = useEditor({ extensions: [StarterKit, Image], content: initial, immediatelyRender: false, onUpdate: ({ editor }) => setBody(editor.getHTML()), editorProps: { attributes: { class: "rich-area", role: "textbox", "aria-label": "সম্পূর্ণ লেখা", "aria-multiline": "true" } } });
   async function addImage(file: File | undefined) {
     if (!file || !editor) return;
-    setImageMessage("ছবি আপলোড হচ্ছে…");
-    const data = new FormData(); data.set("image", file);
-    const result = await uploadContentImage(data);
-    if (result.url) { editor.chain().focus().setImage({ src: result.url, alt: file.name }).run(); setBody(editor.getHTML()); setImageMessage("ছবি যুক্ত হয়েছে।"); }
-    else setImageMessage(result.error ?? "ছবি যুক্ত করা যায়নি।");
+    setImageMessage(""); setImageUploading(true);
+    try { const data = new FormData(); data.set("image", file);
+      const result = await uploadContentImage(data);
+      if (result.url) { editor.chain().focus().setImage({ src: result.url, alt: file.name }).run(); setBody(editor.getHTML()); setImageMessage("ছবি যুক্ত হয়েছে।"); }
+      else setImageMessage(result.error ?? "ছবি যুক্ত করা যায়নি।");
+    } catch { setImageMessage("ছবি যুক্ত করা যায়নি। আবার চেষ্টা করুন।"); } finally { setImageUploading(false); }
   }
   return <form action={action} className="content-form" onSubmit={event=>{ event.preventDefault(); const data = new FormData(event.currentTarget); startTransition(()=>action(data)); }}>
     {post && <input type="hidden" name="id" value={post.id} />}
@@ -37,8 +40,8 @@ export default function BlogEditor({ post, categories, canPublish }: { post?: Po
       <button type="button" onClick={()=>editor?.chain().focus().toggleBold().run()} aria-label="বোল্ড">B</button><button type="button" onClick={()=>editor?.chain().focus().toggleItalic().run()} aria-label="ইটালিক"><i>I</i></button><button type="button" onClick={()=>editor?.chain().focus().toggleHeading({level:2}).run()}>শিরোনাম</button><button type="button" onClick={()=>editor?.chain().focus().toggleBulletList().run()}>তালিকা</button><button type="button" onClick={()=>editor?.chain().focus().toggleOrderedList().run()}>ক্রমিক তালিকা</button><button type="button" onClick={()=>{ const url=window.prompt("লিংক দিন (https://)"); if(url && /^https?:\/\//i.test(url)) editor?.chain().focus().setLink({href:url}).run(); }}>লিংক</button>
     </div><EditorContent editor={editor} /></div>
     <input type="hidden" name="body" value={body} />
-    <label>ছবি যোগ করুন (JPEG, PNG, WebP; সর্বোচ্চ ৭০০ KB)<input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>{void addImage(e.target.files?.[0]); e.target.value="";}} /></label><small role="status">{imageMessage}</small>
+    <label>ছবি যোগ করুন (JPEG, PNG, WebP; সর্বোচ্চ ৭০০ KB)<input type="file" accept="image/jpeg,image/png,image/webp" disabled={imageUploading} onChange={e=>{void addImage(e.target.files?.[0]); e.target.value="";}} /></label>{imageUploading && <LoadingIndicator compact label="ছবি আপলোড হচ্ছে…" />}<small role="status">{imageMessage}</small>
     <label>অবস্থা<select name="status" defaultValue={post?.status === "published" ? "published" : "draft"}><option value="draft">খসড়া</option>{canPublish && <option value="published">প্রকাশ করুন</option>}</select></label>
-    <button className="btn dark" disabled={pending}>{pending ? "সংরক্ষণ হচ্ছে…" : "লেখা সংরক্ষণ করুন"}</button>{state.message && <p role="status" className={state.success ? "form-success" : "form-error"}>{state.message}</p>}
+    <button className="btn dark" disabled={pending || imageUploading}><PendingLabel pending={pending} label="সংরক্ষণ হচ্ছে…">লেখা সংরক্ষণ করুন</PendingLabel></button>{state.message && <p role="status" className={state.success ? "form-success" : "form-error"}>{state.message}</p>}
   </form>;
 }
