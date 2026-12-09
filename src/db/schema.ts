@@ -11,6 +11,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
+import { authUser } from "./auth-schema";
 
 export const userRole = pgEnum("user_role", ["subscriber", "editor", "administrator"]);
 export const contentStatus = pgEnum("content_status", ["draft", "published", "archived"]);
@@ -31,11 +32,12 @@ export const advertisements = pgTable("advertisements", {
 
 export const users = pgTable("users", {
   id: uuid("id").defaultRandom().primaryKey(),
+  authUserId: text("auth_user_id").references(() => authUser.id),
   email: varchar("email", { length: 320 }).notNull().unique(),
   displayName: varchar("display_name", { length: 160 }).notNull(),
   role: userRole("role").notNull().default("subscriber"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, table => [uniqueIndex("users_auth_user_id_unique").on(table.authUserId)]);
 
 export const magazines = pgTable("magazines", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -66,6 +68,44 @@ export const issues = pgTable("issues", {
 export const issuePdfs = pgTable("issue_pdfs", {
   issueId: uuid("issue_id").primaryKey().references(() => issues.id, { onDelete: "cascade" }),
   data: bytea("data").notNull(),
+});
+// These records are not created by checkout until verified provider integration is implemented.
+export const issueEntitlements = pgTable("issue_entitlements", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: text("user_id").notNull().references(() => authUser.id, { onDelete: "cascade" }),
+  issueId: uuid("issue_id").notNull().references(() => issues.id),
+  grantedAt: timestamp("granted_at", { withTimezone: true }).notNull().defaultNow(),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+}, table => [uniqueIndex("issue_entitlements_user_issue_unique").on(table.userId,table.issueId)]);
+
+export const subscriptions = pgTable("subscriptions", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: text("user_id").notNull().references(() => authUser.id, { onDelete: "cascade" }),
+  startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+  endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+export const subscriptionPlans = pgTable("subscription_plans", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  title: varchar("title", { length: 120 }).notNull(),
+  durationMonths: integer("duration_months").notNull(),
+  priceInPaisa: integer("price_in_paisa").notNull(),
+  active: boolean("active").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+export const paymentOrders = pgTable("payment_orders", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: text("user_id").notNull().references(() => authUser.id),
+  kind: varchar("kind",{length:20}).notNull(),
+  issueId: uuid("issue_id").references(() => issues.id),
+  planId: uuid("plan_id").references(() => subscriptionPlans.id),
+  title: varchar("title",{length:200}).notNull(),
+  durationMonths: integer("duration_months"),
+  amountPaisa: integer("amount_paisa").notNull(),
+  status: varchar("status",{length:20}).notNull().default("pending"),
+  paidAt: timestamp("paid_at",{withTimezone:true}),
+  createdAt: timestamp("created_at",{withTimezone:true}).notNull().defaultNow(),
 });
 export const issueCovers = pgTable("issue_covers", {
   issueId: uuid("issue_id").primaryKey().references(() => issues.id, { onDelete: "cascade" }),

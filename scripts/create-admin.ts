@@ -38,7 +38,7 @@ async function main() {
   if (existingIdentity.length || existingRole.length) throw new Error("An account or role already exists for that email; no changes were made.");
   const created = await createAuth(true).api.signUpEmail({ body: { name: "হ্যাংলা প্রশাসক", email, password } });
   try {
-    await db.insert(users).values({ email, displayName: "হ্যাংলা প্রশাসক", role: "administrator" });
+    await db.insert(users).values({ email, displayName: "হ্যাংলা প্রশাসক", role: "administrator", authUserId: created.user.id });
   } catch (error) {
     await db.delete(authUser).where(eq(authUser.id, created.user.id));
     throw error;

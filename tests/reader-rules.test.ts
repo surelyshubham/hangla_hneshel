@@ -15,3 +15,10 @@ test("page numbers are positive integers within the issue",()=>{
 test("uploaded data must have a PDF signature",()=>{
   assert.equal(validPdfHeader(Buffer.from("%PDF-1.7")),true); assert.equal(validPdfHeader(Buffer.from("not pdf")),false);
 });
+test("verified issue access unlocks premium pages without exposing drafts",()=>{
+  const issue={status:"published",magazineStatus:"published",isPremium:true,previewPageCount:4,pageCount:10};
+  assert.equal(canReadPage(issue,5,true),true);
+  assert.equal(canReadPage(issue,5,false),false);
+  assert.equal(canReadPage({...issue,status:"draft"},5,true),false);
+  assert.equal(canReadPage(issue,11,true),false);
+});

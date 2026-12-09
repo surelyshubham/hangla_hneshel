@@ -9,7 +9,7 @@ import { users } from "@/db/schema";
 export async function requireRole(allowed: ("administrator" | "editor")[]) {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) redirect("/login");
-  const [user] = await getDatabase().select().from(users).where(eq(users.email, session.user.email.toLowerCase())).limit(1);
+  const [user] = await getDatabase().select().from(users).where(eq(users.authUserId, session.user.id)).limit(1);
   if (!user || !allowed.includes(user.role as "administrator" | "editor")) notFound();
   return user;
 }

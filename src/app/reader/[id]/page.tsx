@@ -1,5 +1,7 @@
 import { notFound } from "next/navigation";
 import { publishedIssue } from "@/lib/issue-queries";
 import PdfReader from "./pdf-reader";
+import { cashfreeConfigured } from "@/lib/cashfree";
+import { hasReaderAccess } from "@/lib/reader-access";
 export const dynamic="force-dynamic";
-export default async function IssueReader({params}:{params:Promise<{id:string}>}){const {id}=await params;const issue=await publishedIssue(id);if(!issue || !issue.pageCount) notFound();return <PdfReader issue={issue}/>;}
+export default async function IssueReader({params}:{params:Promise<{id:string}>}){const {id}=await params;const issue=await publishedIssue(id);if(!issue || !issue.pageCount) notFound();const hasAccess=issue.isPremium ? await hasReaderAccess(id) : false;return <PdfReader issue={issue} hasAccess={hasAccess} paymentEnabled={cashfreeConfigured()}/>;}

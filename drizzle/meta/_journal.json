@@ -43,6 +43,34 @@
       "when": 1796048878211,
       "tag": "0005_smooth_silverclaw",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796821007000,
+      "tag": "0006_clever_tenebrous",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796821452535,
+      "tag": "0007_brainy_kulan_gath",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796821952429,
+      "tag": "0008_greedy_mephisto",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796822469534,
+      "tag": "0009_curly_bromley",
+      "breakpoints": true
     }
   ]
 }

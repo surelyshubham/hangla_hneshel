@@ -1,5 +1,9 @@
 # হ্যাংলা হেঁশেল — project handoff
 
+## Latest direction — 9 December 2026
+
+The user has ruled out Oracle Cloud and intends to migrate to the existing Hostinger VPS later. For now, continue development on Vercel and the Neon test database. Cashfree and Brevo credentials are not available; leave their environment variables empty and do not enable real checkout, send email, or claim paid access works until provider integration and verification are complete.
+
 Last updated: 30 November 2026.
 
 ## Project and decisions
@@ -69,3 +73,19 @@ The login, sample reader, PDF reader and not-found pages use the shared site log
 ## Homepage slides and issue covers
 
 Administrators can manage homepage slides under `/admin/hero`, including image, title, description, internal link, order and active state. The original homepage hero remains the fallback when no slide is active. In `/admin/issues`, expand an issue and upload or remove its cover image; without a custom cover the public card uses the first preview page when permitted. Images are limited to 700 KB and converted to WebP. Run the Drizzle migrations before deploying this version.
+
+## In-progress purchase journey — 9 December 2026
+
+The user wants both per-issue pricing and administrator-managed subscription plans. Example amounts: INR 600 for six months and INR 1,000 for twelve months. Local changes add editable issue prices, plan administration and public plan display, protected account views, and entitlement tables and reader checks. Migrations 0006 and 0007 have been applied only to `.env.test.local`; the test branch contains disposable modified sample prices. These changes have not been deployed or fully integrated. Public registration remains disabled. Do not enable public registration while administrator roles are assigned by email without preventing privileged-account impersonation. Cashfree checkout, verified/idempotent webhook handling, transaction history, Brevo email verification and password recovery are not implemented. Do not accept real payments or claim the customer journey is complete. Review authorization, transaction integrity, subscription coverage, test real customer isolation and payment lifecycle before deployment. Credentials remain empty in `.env.example`.
+
+## Additional in-progress security and registration work
+
+Migration 0008 links existing application roles to immutable Better Auth user IDs, backfilled using existing email matches; requireRole now checks the linked ID. This migration was applied only on the isolated test branch. The new registration form and Brevo verification sender are disabled unless ENABLE_CUSTOMER_REGISTRATION=true and valid Brevo credentials exist. Customer session creation requires verified email; existing linked administrator/editor sessions remain allowed. Verify this end to end, including administrator access and malicious registration cases, before deployment. A Cashfree raw-body signature verification helper and unit test exist, but no Cashfree order creation, checkout, webhook endpoint, fulfillment, idempotency or payment history exists. Do not enable registration or payment or deploy these changes until the remaining implementation and tests are complete.
+
+## Customer journey — current implementation
+
+Customer accounts use Better Auth and email verification through Brevo. Registration stays disabled unless ENABLE_CUSTOMER_REGISTRATION=true plus BREVO_API_KEY and BREVO_SENDER_EMAIL are configured. Existing staff roles are linked to immutable auth user IDs by migration 0008; the pre-existing unmatched editor role has no login and is not linked. Individual issue and plan prices are set in admin. Migrations 0006–0009 add entitlements, plans, identity links and payment orders. Example plan prices are INR 600/6 months and INR 1000/12 months; they are editable.
+
+Cashfree checkout remains disabled unless ENABLE_CASHFREE_CHECKOUT=true, CASHFREE_APP_ID, CASHFREE_SECRET_KEY, CASHFREE_ENV and BETTER_AUTH_URL are configured. Checkout uses server-side prices and a verified login. Signed success webhooks are independently checked against Cashfree order status, amount and currency and fulfilled transactionally with per-order and per-user locking; a repeat notification does not grant access twice. The account history shows pending/paid orders. Subscriptions are fixed-duration purchases, not automatic renewals. Failed/expired order reconciliation, refunds and chargeback workflows are not implemented; payment success email is not implemented.
+
+Before any real launch, configure a verified Brevo sender and Cashfree sandbox account, test actual email delivery and verify/retry links, test the full hosted checkout, signed webhook delivery and recovery for missing notifications, review refunds and duplicate pending orders, then perform a security review. Real provider sandbox and production credentials were unavailable during implementation; tests use simulated responses. Configure provider dashboard webhook URL `/api/cashfree/webhook`, set the correct deployment origin and configure the flags only after review. Never put credentials in source or chat. Keep external database backups and test restore before accepting real orders. Hostinger is the intended later deployment; do not disrupt other VPS services.

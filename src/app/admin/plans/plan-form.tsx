@@ -1,0 +1,6 @@
+"use client";
+import { useActionState } from "react";
+import { savePlan } from "./actions";
+import { PendingLabel } from "@/app/components/loading-indicator";
+type Plan={id:string;title:string;durationMonths:number;priceInPaisa:number;active:boolean};
+export function PlanForm({plan}:{plan?:Plan}){const [state,action,pending]=useActionState(savePlan,{message:""});return <form action={action} className="content-form" aria-label={plan?`${plan.title} সম্পাদনা`:"নতুন প্ল্যান"}>{plan&&<input type="hidden" name="id" value={plan.id}/>}<label>প্ল্যানের নাম<input name="title" defaultValue={plan?.title} required maxLength={120}/></label><label>মেয়াদ (মাস)<input name="months" type="number" min="1" max="120" defaultValue={plan?.durationMonths} required/></label><label>মূল্য (₹)<input name="price" type="number" min="0.01" max="9999999" step="0.01" defaultValue={plan?(plan.priceInPaisa/100).toFixed(2):undefined} required/></label><label><input type="checkbox" name="active" defaultChecked={plan?.active}/> প্ল্যান দেখান</label><button className="btn dark" disabled={pending}><PendingLabel pending={pending} label="সংরক্ষণ হচ্ছে…">প্ল্যান সংরক্ষণ</PendingLabel></button>{state.message&&<p role="status">{state.message}</p>}</form>;}

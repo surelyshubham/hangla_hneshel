@@ -1,9 +1,16 @@
 import Link from "@/app/components/pending-link";
-import { notFound } from "next/navigation";
-const sections: Record<string, {title:string; description:string; empty:string; link:string; label:string}> = {
-  library: {title:"আমার সংগ্রহ",description:"আপনার কেনা ও পড়ার জন্য রাখা সংখ্যাগুলো এখানে থাকবে।",empty:"আপনার সংগ্রহ এখনো খালি।",link:"/magazines",label:"ম্যাগাজিন দেখুন"},
-  subscription: {title:"আমার সাবস্ক্রিপশন",description:"আপনার সদস্যপদের তথ্য ও মেয়াদ এখানে দেখা যাবে।",empty:"কোনো সক্রিয় সাবস্ক্রিপশন নেই।",link:"/subscribe",label:"সাবস্ক্রিপশন দেখুন"},
-  history: {title:"পেমেন্টের ইতিহাস",description:"সাবস্ক্রিপশন ও ম্যাগাজিন কেনার বিবরণ এখানে থাকবে।",empty:"এখনো কোনো পেমেন্ট নেই।",link:"/magazines",label:"ম্যাগাজিন দেখুন"},
-  profile: {title:"প্রোফাইল",description:"আপনার নাম, ইমেল ও অ্যাকাউন্টের সেটিংস এখানে পরিচালনা করতে পারবেন।",empty:"লগইন চালু হলে আপনার প্রোফাইল এখানে দেখা যাবে।",link:"/",label:"হোমে ফিরুন"},
-};
-export default async function AccountSection({params}:{params:Promise<{section:string}>}) {const {section}=await params;const data=sections[section];if(!data) notFound();return <><span className="eyebrow">আমার অ্যাকাউন্ট</span><h2 className="account-title">{data.title}</h2><p className="muted">{data.description}</p><div className="empty-state"><span aria-hidden="true">◇</span><h3>{data.empty}</h3><p>এই অংশের তথ্য সংযোগ পরবর্তী ধাপে চালু হবে।</p><Link className="btn light" href={data.link}>{data.label} →</Link></div></>}
+import { notFound,redirect } from "next/navigation";
+import { headers } from "next/headers";
+import { and,desc,eq,gt,isNull,lte,or } from "drizzle-orm";
+import { auth } from "@/lib/auth";
+import { getDatabase } from "@/lib/database";
+import { issueEntitlements,issues,magazines,subscriptions,paymentOrders } from "@/db/schema";
+export const dynamic="force-dynamic";
+export default async function AccountSection({params}:{params:Promise<{section:string}>}){
+  const {section}=await params,session=await auth.api.getSession({headers:await headers()});if(!session)redirect("/login?next=account");const db=getDatabase();
+  if(section==="profile")return <><h2 className="account-title">প্রোফাইল</h2><div className="panel"><p>নাম: {session.user.name}</p><p>ইমেল: {session.user.email}</p></div></>;
+  if(section==="library"){const now=new Date();const active=await db.select({id:subscriptions.id}).from(subscriptions).where(and(eq(subscriptions.userId,session.user.id),lte(subscriptions.startsAt,now),gt(subscriptions.endsAt,now),or(isNull(subscriptions.revokedAt),gt(subscriptions.revokedAt,now)))).limit(1);const owned=active.length?await db.select({id:issues.id,title:issues.title}).from(issues).innerJoin(magazines,eq(issues.magazineId,magazines.id)).where(and(eq(issues.status,"published"),eq(magazines.status,"published"))):await db.select({id:issues.id,title:issues.title}).from(issueEntitlements).innerJoin(issues,eq(issueEntitlements.issueId,issues.id)).innerJoin(magazines,eq(issues.magazineId,magazines.id)).where(and(eq(issueEntitlements.userId,session.user.id),isNull(issueEntitlements.revokedAt),eq(issues.status,"published"),eq(magazines.status,"published")));return <><h2 className="account-title">আমার সংগ্রহ</h2>{owned.length?<ul>{owned.map(issue=><li key={issue.id}><Link className="text-link" href={`/reader/${issue.id}`}>{issue.title} →</Link></li>)}</ul>:<p>আপনার সংগ্রহ এখনো খালি।</p>}<Link className="text-link" href="/magazines">ম্যাগাজিন দেখুন →</Link></>;}
+  if(section==="subscription"){const now=new Date();const active=await db.select().from(subscriptions).where(and(eq(subscriptions.userId,session.user.id),lte(subscriptions.startsAt,now),gt(subscriptions.endsAt,now),or(isNull(subscriptions.revokedAt),gt(subscriptions.revokedAt,now)))).limit(1);return <><h2 className="account-title">আমার সাবস্ক্রিপশন</h2>{active.length?<p>সদস্যপদ সক্রিয়। শেষ হবে: {new Intl.DateTimeFormat("bn-IN",{dateStyle:"long",timeZone:"Asia/Kolkata"}).format(active[0].endsAt)}</p>:<p>কোনো সক্রিয় সাবস্ক্রিপশন নেই।</p>}<Link className="text-link" href="/subscribe">প্ল্যান দেখুন →</Link></>;}
+  if(section==="history"){const orders=await db.select().from(paymentOrders).where(eq(paymentOrders.userId,session.user.id)).orderBy(desc(paymentOrders.createdAt));return <><h2 className="account-title">পেমেন্টের ইতিহাস</h2><p>অপেক্ষমাণ পেমেন্ট নিশ্চিত হতে কিছু সময় লাগতে পারে।</p>{orders.length?<ul>{orders.map(order=><li key={order.id}>{order.title} · {new Intl.NumberFormat("bn-IN",{style:"currency",currency:"INR"}).format(order.amountPaisa/100)} · {order.status==="paid"?"পরিশোধিত":"অপেক্ষমাণ"}</li>)}</ul>:<p>এখনো কোনো অর্ডার নেই।</p>}</>;}
+  notFound();
+}

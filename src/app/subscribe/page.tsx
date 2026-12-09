@@ -1,8 +1,13 @@
 import Link from "@/app/components/pending-link";
 import AdSlot from "@/app/components/ad-slot";
 import PublicHeader from "@/app/components/public-header";
+import { subscriptionPlans } from "@/db/schema";
+import { getDatabase } from "@/lib/database";
+import { asc,eq } from "drizzle-orm";
+import { cashfreeConfigured } from "@/lib/cashfree";
 
 export const dynamic = "force-dynamic";
-export default function SubscribePage() {
-  return <><PublicHeader/><main className="shell section"><Link className="text-link" href="/">← হোমে ফিরুন</Link><span className="eyebrow" style={{display:"block",marginTop:32}}>সদস্য হোন</span><h1 className="section-title">আপনার পড়ার পরের অধ্যায়</h1><p className="muted">সাবস্ক্রিপশন প্ল্যান ও মূল্য চূড়ান্ত হলে এখানে দেখানো হবে।</p><div className="feature-card" style={{maxWidth:560,marginTop:24}}><h3>শিগগিরই আসছে</h3><p>সাবস্ক্রিপশন ও ম্যাগাজিনের প্রিভিউ শীঘ্রই চালু হবে।</p><Link className="btn dark" href="/magazines">ম্যাগাজিন ঘুরে দেখুন</Link></div><AdSlot className="ad-spaced" /></main></>;
+export default async function SubscribePage() {
+  const plans=await getDatabase().select().from(subscriptionPlans).where(eq(subscriptionPlans.active,true)).orderBy(asc(subscriptionPlans.durationMonths));
+  return <><PublicHeader/><main className="shell section"><Link className="text-link" href="/">← হোমে ফিরুন</Link><span className="eyebrow" style={{display:"block",marginTop:32}}>সদস্য হোন</span><h1 className="section-title">আপনার পড়ার পরের অধ্যায়</h1><p className="muted">সদস্যপদের মেয়াদে প্রকাশিত প্রিমিয়াম সংখ্যা পড়ুন।</p><div className="cards">{plans.map(plan=><article className="feature-card" key={plan.id}><h2>{plan.title}</h2><p>{new Intl.NumberFormat("bn-IN").format(plan.durationMonths)} মাস · {new Intl.NumberFormat("bn-IN",{style:"currency",currency:"INR"}).format(plan.priceInPaisa/100)}</p>{cashfreeConfigured()?<Link className="btn dark" href={`/checkout/plan/${plan.id}`}>প্ল্যান বেছে নিন</Link>:<span>ক্রয় শীঘ্রই চালু হবে</span>}</article>)}</div>{!plans.length&&<p>প্ল্যান শীঘ্রই আসছে।</p>}<AdSlot className="ad-spaced" /></main></>;
 }

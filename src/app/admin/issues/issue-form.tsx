@@ -23,6 +23,7 @@ export function IssueForm({magazines}:{magazines:Magazine[]}) {
     <label>ম্যাগাজিন<select name="magazineId" required defaultValue=""><option value="" disabled>ম্যাগাজিন বেছে নিন</option>{magazines.map(m=><option key={m.id} value={m.id}>{m.title}{m.status!=="published" ? " (খসড়া)":""}</option>)}</select></label>
     <label>সংখ্যার নাম<input name="title" required maxLength={200}/></label>
     <label>সংখ্যা নম্বর<input name="issueNumber" type="number" min="1" max="99999" defaultValue="1" required/></label>
+    <label>মূল্য (₹)<input name="price" type="number" min="0" max="9999999" step="0.01" defaultValue="0" required/></label>
     <label>PDF ফাইল<input type="file" name="pdf" accept="application/pdf,.pdf" required/></label><small>সর্বোচ্চ ২০ MB ও ২০০ পৃষ্ঠা; পাসওয়ার্ড ছাড়া PDF।</small>
     <label>পাঠের ধরন<select name="premium" defaultValue="true"><option value="true">প্রিমিয়াম — নির্দিষ্ট পৃষ্ঠা ফ্রি প্রিভিউ</option><option value="false">সম্পূর্ণ বিনামূল্যে</option></select></label>
     <label>বিনামূল্যের প্রিভিউ পৃষ্ঠা<input name="preview" type="number" min="0" max="200" defaultValue="4" required/></label>
@@ -34,7 +35,7 @@ export function IssueForm({magazines}:{magazines:Magazine[]}) {
   </form>;
 }
 export function StatusForm({id,status}:{id:string;status:string}){const [state,action,pending]=useActionState(changeIssueStatus,{message:""});return <form action={action}><input type="hidden" name="id" value={id}/><input type="hidden" name="status" value={status==="published"?"draft":"published"}/><button className="btn light" disabled={pending}><PendingLabel pending={pending} label="পরিবর্তন হচ্ছে…">{status==="published"?"খসড়া করুন":"প্রকাশ করুন"}</PendingLabel></button>{state.message && <small role="status">{state.message}</small>}</form>;}
-export function IssueSettings({id,title,issueNumber,magazineId,magazines,preview,isPremium,pageCount}:{id:string;title:string;issueNumber:number;magazineId:string;magazines:Magazine[];preview:number;isPremium:boolean;pageCount:number}){
+export function IssueSettings({id,title,issueNumber,magazineId,magazines,preview,isPremium,pageCount,priceInPaisa}:{id:string;title:string;issueNumber:number;magazineId:string;magazines:Magazine[];preview:number;isPremium:boolean;pageCount:number;priceInPaisa:number}){
   const [state,action,pending]=useActionState(updateIssueSettings,{message:""});
   return <details><summary>সংখ্যা সম্পাদনা করুন</summary>
     <form action={action} className="content-form" aria-label={`${title} সংখ্যার তথ্য সম্পাদনা`}>
@@ -42,6 +43,7 @@ export function IssueSettings({id,title,issueNumber,magazineId,magazines,preview
       <label>ম্যাগাজিন<select name="magazineId" defaultValue={magazineId} required>{magazines.map(m=><option key={m.id} value={m.id}>{m.title}{m.status!=="published"?" (খসড়া)":""}</option>)}</select></label>
       <label>সংখ্যার নাম<input name="title" defaultValue={title} maxLength={200} required/></label>
       <label>সংখ্যা নম্বর<input name="issueNumber" type="number" min="1" max="99999" defaultValue={issueNumber} required/></label>
+      <label>মূল্য (₹)<input name="price" type="number" min="0" max="9999999" step="0.01" defaultValue={(priceInPaisa/100).toFixed(2)} required/></label>
       <label>পাঠের ধরন<select name="premium" defaultValue={String(isPremium)}><option value="true">প্রিমিয়াম</option><option value="false">সম্পূর্ণ বিনামূল্যে</option></select></label>
       <label>প্রিভিউ পৃষ্ঠা<input name="preview" type="number" min="0" max={pageCount} defaultValue={preview} required/></label>
       <button className="btn light" disabled={pending}><PendingLabel pending={pending} label="সংরক্ষণ হচ্ছে…">তথ্য সংরক্ষণ</PendingLabel></button>{state.message && <p role="status">{state.message}</p>}
