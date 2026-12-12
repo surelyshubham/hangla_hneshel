@@ -4,7 +4,7 @@
 
 Last updated 12 December 2026.
 
-- Public site: [www.hanglamagazine.com](https://www.hanglamagazine.com) on the Vercel project `hangla_hneshel`. Cashfree production checkout is off while the merchant account is under review. The **আমার অ্যাকাউন্ট** menu link is live. New customer registration shows a coming-soon message.
+- Public site: [www.hanglamagazine.com](https://www.hanglamagazine.com) on the Vercel project `hangla_hneshel`. Customer registration is live at `/register`, and the **আমার অ্যাকাউন্ট** menu opens the reader account. Cashfree production checkout is off while the merchant account is under review.
 - Payment testing: [hangla-cashfree-sandbox.vercel.app](https://hangla-cashfree-sandbox.vercel.app) on the separate Vercel project `hangla-cashfree-sandbox`. It uses Cashfree test keys and an isolated database on the Neon test branch.
 - GitHub: [surelyshubham/hangla_hneshel](https://github.com/surelyshubham/hangla_hneshel), branch `main`. Keep development on Vercel and Neon for now. The later VPS target is Hostinger.
 
@@ -56,7 +56,7 @@ The existing VPS also hosts Xtra Time services. It runs Ubuntu 24.04, Nginx on p
 
 ## Outstanding launch work
 
-- Complete the merchant contact details and Cashfree production approval. Test email delivery and account verification, order recovery, and support handling before taking real payments.
+- Complete the merchant contact details and Cashfree production approval. Rehearse order recovery and support handling before taking real payments.
 - Password reset, MFA, and accessible text alternatives for the PDF reader are outstanding. Set up backup restore tests and monitoring before launch.
 
 ## Issue publication and homepage
@@ -72,7 +72,9 @@ Administrators can manage homepage slides under `/admin/hero`, including image, 
 
 ## Customer journey — current implementation
 
-Customer accounts use Better Auth and email verification through Brevo. The public Vercel project has `BREVO_API_KEY` and `BREVO_SENDER_EMAIL` set. `ENABLE_CUSTOMER_REGISTRATION` is absent, so registration is off. To launch registration, set it to `true`, redeploy, and verify that a new reader receives the email, can follow the link on the live domain and can then sign in. Existing staff roles are linked to immutable auth user IDs by migration 0008. The pre-existing unmatched editor role has no login. Individual issue and plan prices are set in admin. Migrations 0006–0009 add entitlements, plans, identity links and payment orders. Example plan prices are INR 600/6 months and INR 1000/12 months.
+Customer accounts use Better Auth and email verification through Brevo. The public Vercel project has `ENABLE_CUSTOMER_REGISTRATION=true`, `BREVO_API_KEY`, and `BREVO_SENDER_EMAIL` set in Production. A live check on 12 December 2026 created one labeled test reader. Brevo delivered the email to the Hangla business inbox, the verification link returned to the canonical domain, and the reader could sign in only after verification. The account overview, profile, and sign-out were checked.
+
+Existing staff roles are linked to immutable auth user IDs by migration 0008. The pre-existing unmatched editor role has no login. Individual issue and plan prices are set in admin. Migrations 0006–0009 add entitlements, plans, identity links and payment orders. Example plan prices are INR 600/6 months and INR 1000/12 months.
 
 Cashfree checkout remains disabled unless ENABLE_CASHFREE_CHECKOUT=true, CASHFREE_APP_ID, CASHFREE_SECRET_KEY, CASHFREE_ENV and BETTER_AUTH_URL are configured. Checkout uses server-side prices and a verified login. Signed success webhooks are independently checked against Cashfree order status, amount and currency and fulfilled transactionally with per-order and per-user locking; a repeat notification does not grant access twice. The account history shows pending/paid orders. Subscriptions are fixed-duration purchases, not automatic renewals. Failed/expired order reconciliation, refunds and chargeback workflows are not implemented; payment success email is not implemented.
 
