@@ -42,6 +42,14 @@ export const users = pgTable("users", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, table => [uniqueIndex("users_auth_user_id_unique").on(table.authUserId)]);
 
+export const sitePages = pgTable("site_pages", {
+  slug: varchar("slug", { length: 80 }).primaryKey(),
+  title: varchar("title", { length: 160 }).notNull(),
+  summary: varchar("summary", { length: 300 }).notNull(),
+  body: text("body").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const magazines = pgTable("magazines", {
   id: uuid("id").defaultRandom().primaryKey(),
   title: varchar("title", { length: 200 }).notNull(),

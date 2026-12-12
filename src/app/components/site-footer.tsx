@@ -12,7 +12,7 @@ export default function SiteFooter() {
         </div>
         <div className="footer-navigation">
           <nav className="footer-links" aria-label="হ্যাংলা হেঁশেল">
-            <Link href="/#about">আমাদের কথা</Link>
+            <Link href="/about">আমাদের কথা</Link>
             <Link href="/stories">গল্প</Link>
             <Link href="/magazines">ম্যাগাজিন</Link>
           </nav>
