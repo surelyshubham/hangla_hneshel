@@ -6,7 +6,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import SignOut from "@/app/admin/sign-out";
 
-const links = [["/account", "ওভারভিউ"], ["/account/library", "আমার সংগ্রহ"], ["/account/subscription", "সাবস্ক্রিপশন"], ["/account/history", "পেমেন্টের ইতিহাস"], ["/account/profile", "প্রোফাইল"]];
+const links = [["/account", "ওভারভিউ"], ["/account/library", "আমার সংগ্রহ"], ["/account/subscription", "সাবস্ক্রিপশন"], ["/account/history", "পেমেন্টের ইতিহাস"], ["/account/profile", "প্রোফাইল"], ["/contact", "গ্রাহক সহায়তা"]];
 
 export default async function AccountLayout({ children }: Readonly<{children: React.ReactNode}>) {
   const session=await auth.api.getSession({headers:await headers()});if(!session)redirect("/login?next=account");

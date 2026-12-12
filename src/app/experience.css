@@ -28,3 +28,86 @@
 .issue-card-cover{display:block;width:100%;height:auto;aspect-ratio:3/4;object-fit:cover;object-position:top;background:#eee8dd}
 .issue-card-placeholder{display:grid;place-items:center;aspect-ratio:3/4;background:#f2e7d7;color:#b15839;font-size:70px}
 .issue-card-copy{padding:18px}.issue-card-copy h3{margin:8px 0;font-size:22px}.issue-card-copy p{color:#756e63;margin:0 0 10px}.issue-list{margin-bottom:40px}.issue-list .cards{margin-top:20px}
+
+.footer-navigation {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+}
+
+.footer-links,
+.support-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+}
+
+.support-links a,
+.information-copy a {
+  color: #923c24;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.information-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.information-page {
+  max-width: 820px;
+}
+
+.information-copy {
+  overflow-wrap: anywhere;
+}
+
+.information-copy section {
+  margin-top: 30px;
+}
+
+.information-copy h2 {
+  margin: 0 0 8px;
+  font-size: 22px;
+  line-height: 1.35;
+}
+
+.information-copy p {
+  margin: 10px 0;
+}
+
+.information-card {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fffdf8;
+  padding: clamp(16px, 4vw, 28px);
+}
+
+.contact-details {
+  display: grid;
+  gap: 12px;
+  margin: 12px 0 0;
+}
+
+.contact-details dt {
+  font-weight: 700;
+}
+
+.contact-details dd {
+  margin: 0;
+  white-space: pre-line;
+}
+
+.checkout-policies {
+  max-width: 600px;
+  margin: 22px 0;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.checkout-policies p {
+  margin: 0 0 8px;
+}
