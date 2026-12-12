@@ -1,0 +1,170 @@
+.popup-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr));
+  gap: 16px;
+  margin: 20px 0;
+}
+
+.popup-card {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fffdf8;
+}
+
+.popup-card > img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+}
+
+.popup-card-copy {
+  padding: 16px 18px;
+  overflow-wrap: anywhere;
+}
+
+.popup-card-copy h3,
+.popup-card-copy p,
+.popup-booking h3 {
+  margin: 0 0 8px;
+}
+
+.popup-inline-links,
+.popup-calendar-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.popup-venue-photo {
+  display: block;
+  width: min(100%, 640px);
+  height: auto;
+  border-radius: 12px;
+}
+
+.popup-form fieldset {
+  min-width: 0;
+  display: grid;
+  gap: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  margin: 0;
+  padding: 12px;
+}
+
+.popup-form legend,
+.popup-editor summary {
+  font-weight: 600;
+}
+
+.popup-editor summary {
+  cursor: pointer;
+  padding: 8px 0;
+  overflow-wrap: anywhere;
+}
+
+.popup-editor + .popup-editor {
+  border-top: 1px solid var(--line);
+  margin-top: 8px;
+}
+
+.popup-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 12px;
+}
+
+.popup-fields label {
+  min-width: 0;
+}
+
+.content-form label.popup-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.popup-description,
+.popup-facts dd {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.popup-facts {
+  display: grid;
+  gap: 8px;
+}
+
+.popup-facts dt {
+  font-weight: 600;
+}
+
+.popup-facts dd {
+  margin: 0;
+}
+
+.popup-calendar {
+  margin-top: 22px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fffdf8;
+}
+
+.popup-calendar-heading {
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.popup-calendar-heading h3 {
+  margin: 0;
+}
+
+.popup-calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  color: var(--muted);
+}
+
+.popup-calendar-grid > * {
+  display: grid;
+  place-items: center;
+  min-height: 42px;
+  text-align: center;
+  font-size: 14px;
+}
+
+.popup-calendar-grid a {
+  border-radius: 8px;
+  background: #f5e3cf;
+  color: #5d321e;
+  font-weight: 700;
+}
+
+.popup-calendar-grid a:hover {
+  background: #ecd3b7;
+}
+
+.popup-weekday {
+  font-weight: 600;
+}
+
+.popup-price {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 16px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--cream);
+}
+
+.popup-booking p {
+  margin: 8px 0;
+}

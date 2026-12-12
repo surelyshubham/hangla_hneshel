@@ -1,5 +1,7 @@
 import {
+  bigint,
   boolean,
+  index,
   integer,
   pgEnum,
   pgTable,
@@ -8,6 +10,7 @@ import {
   uuid,
   varchar,
   customType,
+  check,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
@@ -169,3 +172,76 @@ export const blogPosts = pgTable("blog_posts", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+export const restaurantPriceUnit = pgEnum("restaurant_price_unit", ["event", "guest"]);
+
+export const restaurants = pgTable("restaurants", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  name: varchar("name", { length: 180 }).notNull(),
+  city: varchar("city", { length: 100 }).notNull(),
+  neighborhood: varchar("neighborhood", { length: 100 }).notNull().default(""),
+  address: text("address").notNull(),
+  description: text("description").notNull().default(""),
+  cuisine: varchar("cuisine", { length: 160 }).notNull().default(""),
+  facilities: text("facilities").notNull().default(""),
+  mapsUrl: text("maps_url").notNull().default(""),
+  minGuests: integer("min_guests").notNull().default(1),
+  maxGuests: integer("max_guests").notNull(),
+  priceUnit: restaurantPriceUnit("price_unit").notNull().default("event"),
+  priceInPaisa: integer("price_in_paisa").notNull(),
+  priceDetails: text("price_details").notNull().default(""),
+  contactName: varchar("contact_name", { length: 120 }).notNull().default(""),
+  contactPhone: varchar("contact_phone", { length: 40 }).notNull().default(""),
+  contactEmail: varchar("contact_email", { length: 254 }).notNull().default(""),
+  photo: bytea("photo"),
+  active: boolean("active").notNull().default(false),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, table => [
+  check("restaurants_capacity_check", sql`${table.minGuests} > 0 AND ${table.maxGuests} >= ${table.minGuests}`),
+  check("restaurants_price_check", sql`${table.priceInPaisa} > 0`),
+]);
+
+export const popupSlotKind = pgEnum("popup_slot_kind", ["private", "event"]);
+export const popupBookingStatus = pgEnum("popup_booking_status", ["awaiting_deposit", "confirmed", "cancelled", "expired"]);
+
+export const popupSlots = pgTable("popup_slots", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  restaurantId: uuid("restaurant_id").notNull().references(() => restaurants.id),
+  kind: popupSlotKind("kind").notNull(),
+  title: varchar("title", { length: 180 }).notNull(),
+  description: text("description").notNull().default(""),
+  startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+  endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+  capacity: integer("capacity").notNull(),
+  ticketPriceInPaisa: integer("ticket_price_in_paisa").notNull().default(0),
+  depositInPaisa: integer("deposit_in_paisa").notNull().default(0),
+  active: boolean("active").notNull().default(false),
+}, table => [
+  index("popup_slots_restaurant_starts_at_idx").on(table.restaurantId, table.startsAt),
+  check("popup_slots_time_check", sql`${table.startsAt} < ${table.endsAt}`),
+  check("popup_slots_capacity_check", sql`${table.capacity} > 0 AND (${table.kind} = 'event' OR ${table.capacity} = 1)`),
+  check("popup_slots_price_check", sql`${table.ticketPriceInPaisa} >= 0 AND ${table.depositInPaisa} >= 0 AND (${table.kind} = 'private' OR ${table.depositInPaisa} <= ${table.ticketPriceInPaisa})`),
+]);
+
+export const popupBookings = pgTable("popup_bookings", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  slotId: uuid("slot_id").notNull().references(() => popupSlots.id),
+  userId: text("user_id").notNull().references(() => authUser.id),
+  paymentOrderId: uuid("payment_order_id").references(() => paymentOrders.id),
+  partySize: integer("party_size").notNull(),
+  phone: varchar("phone", { length: 10 }).notNull(),
+  purpose: varchar("purpose", { length: 140 }).notNull().default(""),
+  requirements: text("requirements").notNull().default(""),
+  totalInPaisa: bigint("total_in_paisa", { mode: "number" }).notNull(),
+  depositInPaisa: integer("deposit_in_paisa").notNull().default(0),
+  status: popupBookingStatus("status").notNull(),
+  holdUntil: timestamp("hold_until", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, table => [
+  index("popup_bookings_user_created_idx").on(table.userId, table.createdAt),
+  index("popup_bookings_slot_status_idx").on(table.slotId, table.status),
+  uniqueIndex("popup_bookings_payment_order_unique").on(table.paymentOrderId),
+  check("popup_bookings_party_price_check", sql`${table.partySize} > 0 AND ${table.totalInPaisa} >= ${table.depositInPaisa} AND ${table.depositInPaisa} >= 0`),
+  check("popup_bookings_deposit_hold_check", sql`${table.status} <> 'awaiting_deposit' OR (${table.holdUntil} IS NOT NULL AND ${table.depositInPaisa} > 0)`),
+]);

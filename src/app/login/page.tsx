@@ -18,7 +18,7 @@ export default function LoginPage() {
     try {
       const result = await authClient.signIn.email({ email: email.trim().toLowerCase(), password });
       if (result.error) { setMessage("লগইন করা যায়নি। তথ্য যাচাই করে আবার চেষ্টা করুন।"); return; }
-      const next=new URLSearchParams(window.location.search).get("next")??"";router.push(next==="account"?"/account":/^\/checkout\/(issue|plan)\/[0-9a-f-]{36}$/i.test(next)?next:"/after-login"); router.refresh();
+      const next=new URLSearchParams(window.location.search).get("next")??"";router.push(next==="account"?"/account":/^\/checkout\/(issue|plan|popup)\/[0-9a-f-]{36}$/i.test(next)?next:"/after-login"); router.refresh();
     } catch { setMessage("লগইন করা যায়নি। পরে আবার চেষ্টা করুন।"); }
     finally { setPending(false); }
   }

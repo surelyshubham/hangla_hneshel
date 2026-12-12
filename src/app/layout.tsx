@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import "./experience.css";
+import "./popups.css";
 
 export const metadata: Metadata = {
   title: "হ্যাংলা হেঁশেল — রান্না, গল্প আর ঘরের স্বাদ",

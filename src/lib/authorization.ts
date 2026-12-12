@@ -6,6 +6,12 @@ import { auth } from "@/lib/auth";
 import { getDatabase } from "@/lib/database";
 import { users } from "@/db/schema";
 
+export async function requireReader() {
+  const session = await auth.api.getSession({ headers: await headers() });
+  if (!session) redirect("/login?next=account");
+  return session.user;
+}
+
 export async function requireRole(allowed: ("administrator" | "editor")[]) {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) redirect("/login");

@@ -7,15 +7,43 @@ import SupportLinks from "@/app/components/support-links";
 import { auth } from "@/lib/auth";
 import { cashfreeConfigured } from "@/lib/cashfree";
 import { getDatabase } from "@/lib/database";
-import { issues,magazines,subscriptionPlans } from "@/db/schema";
+import { issues,magazines,popupBookings,popupSlots,subscriptionPlans } from "@/db/schema";
+import { popupDepositsConfigured } from "@/lib/popup-data";
+import { formatPopupAmount, formatPopupDate, isPopupId } from "@/lib/popup-rules";
 import CheckoutForm from "./checkout-form";
 export const dynamic="force-dynamic";
 export default async function Checkout({params}:{params:Promise<{kind:string;id:string}>}){
-  const {kind,id}=await params;if(!["issue","plan"].includes(kind)||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))notFound();
+  const {kind,id}=await params;if(!["issue","plan","popup"].includes(kind)||!isPopupId(id))notFound();
+  const session=await auth.api.getSession({headers:await headers()});if(!session)redirect(`/login?next=${encodeURIComponent(`/checkout/${kind}/${id}`)}`);
   const db=getDatabase();let title:string,price:number;
+  if (kind === "popup") {
+    const [item] = await db.select({
+      title: popupSlots.title, amount: popupBookings.depositInPaisa, total: popupBookings.totalInPaisa,
+      status: popupBookings.status, phone: popupBookings.phone, expires: popupBookings.holdUntil,
+    }).from(popupBookings).innerJoin(popupSlots, eq(popupSlots.id, popupBookings.slotId))
+      .where(and(eq(popupBookings.id, id), eq(popupBookings.userId, session.user.id)));
+    if (!item) notFound();
+    if (item.status !== "awaiting_deposit" || !item.expires || item.expires <= new Date()) redirect("/account/bookings");
+    return (
+      <>
+        <PublicHeader />
+        <main className="shell section">
+          <Link href="/account/bookings" className="text-link">← আমার বুকিং</Link>
+          <h1>পপ-আপের অগ্রিম পেমেন্ট</h1>
+          <p>{item.title}</p>
+          <p>মোট {formatPopupAmount(item.total)} · এখন অগ্রিম {formatPopupAmount(item.amount)}</p>
+          <p>সময় ধরে রাখা হয়েছে {formatPopupDate(item.expires)} পর্যন্ত (IST)। পেমেন্ট যাচাই হলে বুকিং নিশ্চিত হবে।</p>
+          {process.env.CASHFREE_ENV === "sandbox" && <p>এটি পরীক্ষামূলক পেমেন্ট।</p>}
+          {popupDepositsConfigured() && session.user.emailVerified
+            ? <CheckoutForm kind={kind} id={id} phone={item.phone} />
+            : <p>এখন অনলাইন অগ্রিম দেওয়া যাচ্ছে না।</p>}
+          <Link className="text-link" href="/contact">সহায়তার জন্য যোগাযোগ</Link>
+        </main>
+      </>
+    );
+  }
   if(kind==="issue"){const [item]=await db.select({title:issues.title,price:issues.priceInPaisa}).from(issues).innerJoin(magazines,eq(issues.magazineId,magazines.id)).where(and(eq(issues.id,id),eq(issues.status,"published"),eq(magazines.status,"published"),eq(issues.isPremium,true))).limit(1);if(!item||item.price<1)notFound();title=item.title;price=item.price;}
   else{const [item]=await db.select().from(subscriptionPlans).where(and(eq(subscriptionPlans.id,id),eq(subscriptionPlans.active,true))).limit(1);if(!item)notFound();title=item.title;price=item.priceInPaisa;}
-  const session=await auth.api.getSession({headers:await headers()});if(!session)redirect(`/login?next=${encodeURIComponent(`/checkout/${kind}/${id}`)}`);
   return (
     <>
       <PublicHeader />

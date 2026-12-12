@@ -1,0 +1,43 @@
+import type { popupBookings, popupSlots } from "@/db/schema";
+import { formatPopupAmount, formatPopupDate, popupStatusLabel } from "@/lib/popup-rules";
+import BookingAdminAction from "./booking-actions";
+
+type Item = {
+  booking: typeof popupBookings.$inferSelect;
+  slot: typeof popupSlots.$inferSelect;
+  venueName: string;
+  customerName: string;
+  customerEmail: string;
+};
+
+const number = new Intl.NumberFormat("bn-IN");
+
+export default function AdminBookings({ items }: { items: Item[] }) {
+  const now = new Date();
+  return (
+    <section className="panel">
+      <h2>সাম্প্রতিক বুকিং</h2>
+      {!items.length && <p>এখনো কোনো পপ-আপ বুকিং নেই।</p>}
+      {items.map(({ booking, slot, venueName, customerName, customerEmail }) => {
+        const expired = booking.status === "awaiting_deposit" && !booking.paymentOrderId && !!booking.holdUntil && booking.holdUntil <= now;
+        const status = expired ? "expired" : booking.status;
+        return <details className="popup-editor" key={booking.id}>
+          <summary>{slot.title} · {customerName} · {popupStatusLabel[status]}</summary>
+          <dl className="popup-facts">
+            <div><dt>রেস্তোরাঁ</dt><dd>{venueName}</dd></div>
+            <div><dt>সময়</dt><dd>{formatPopupDate(slot.startsAt)} – {formatPopupDate(slot.endsAt)} (IST)</dd></div>
+            <div><dt>গ্রাহক</dt><dd>{customerName} · {customerEmail} · {booking.phone}</dd></div>
+            <div><dt>{slot.kind === "event" ? "আসন" : "অতিথি"}</dt><dd>{number.format(booking.partySize)}</dd></div>
+            <div><dt>মূল্য</dt><dd>মোট {formatPopupAmount(booking.totalInPaisa)} · অগ্রিম {formatPopupAmount(booking.depositInPaisa)}</dd></div>
+            {booking.purpose && <div><dt>অনুষ্ঠানের ধরন</dt><dd>{booking.purpose}</dd></div>}
+            {booking.requirements && <div><dt>প্রয়োজন</dt><dd>{booking.requirements}</dd></div>}
+            <div><dt>বুকিং নম্বর</dt><dd>{booking.id}</dd></div>
+          </dl>
+          {status === "awaiting_deposit" && booking.paymentOrderId && <BookingAdminAction id={booking.id} payment />}
+          {!booking.paymentOrderId && (status === "confirmed" || status === "awaiting_deposit") &&
+            <BookingAdminAction id={booking.id} payment={false} />}
+        </details>;
+      })}
+    </section>
+  );
+}

@@ -13,7 +13,7 @@ Last updated 12 December 2026.
 - A Bengali-only digital magazine storefront with blog content and space for advertising. The supplied হ্যাংলা হেঁশেল logo is in `public/hangla-logo.jpg` and the interface uses Tiro Bangla.
 - Next.js App Router, TypeScript, Drizzle ORM and PostgreSQL. No separate Express server. Docker is not required for the app.
 - Neon PostgreSQL 17 is the current **test database**. The project `hangla-magazine-test` is in the Singapore region. Later, the app and database are intended to move to the existing Hostinger VPS.
-- The app uses Cashfree for payments, Brevo for registration email verification, and database-backed access to paid issues. The restaurant directory is a later phase.
+- The app uses Cashfree for payments, Brevo for registration email verification, and database-backed access to paid issues. Registered readers can also browse venues and book pop-ups.
 
 ## What is implemented
 
@@ -101,3 +101,12 @@ Each Cashfree order uses `/account/history` as its customer return and `/api/cas
 - The public footer and checkout link to `/contact`, `/terms-and-conditions`, `/privacy-policy`, `/refund-and-cancellation`, and `/shipping-and-delivery`. The contact page uses the confirmed support inbox `hanglahneshelbusiness@gmail.com`.
 - Before requesting review, publish the registered merchant name, business address, support phone, and grievance contact on `/contact` using the `MERCHANT_*` variables in `.env.example`. Redeploy after configuring production values. The details must match the Cashfree application.
 - Paid magazines are read in the account's web reader. The refund policy excludes change-of-mind refunds after access is granted and preserves legally required remedies. Support must handle duplicate charges and access failures. Cashfree reviews the merchant and site separately from the technical integration.
+
+## Pop-up restaurants and events
+
+- An administrator adds restaurants under `/admin/restaurants`. Set the city, address, minimum and maximum guest counts, and the private-event rate per booking or per guest. Restaurant contact details are visible to administrators. Publish the venue to list it for signed-in readers.
+- At `/admin/pop-ups`, add a calendar slot for one private booking or add a named Hangla event with seat capacity and price per seat. Schedule fields use India time. Published slots at one venue cannot overlap. Use the booking list to review the customer, party size, requirements, price, and status.
+- Customers browse `/account/restaurants` for private slots and `/account/pop-ups` for upcoming events. A verified reader selects a time or seat count, enters contact information, and sees the total before confirming. Each slot is locked transactionally during booking so simultaneous requests cannot exceed its capacity. Customers track their reservations at `/account/bookings`.
+- An optional deposit is a fixed amount per private booking or an amount per event seat. With online deposits off, available reservations confirm immediately. For deposit testing, enable `ENABLE_POPUP_DEPOSITS=true` in the separate Cashfree sandbox project. The signed payment callback confirms the booking only after checking the Cashfree order ID, INR amount, and paid status.
+- The deposit hold lasts up to 20 minutes. A hold without a Cashfree order frees its capacity when it times out. If an order exists and a callback is delayed, use **অগ্রিম পেমেন্ট যাচাই** in the admin booking list. The system releases capacity only when the provider order expires, terminates, or remains absent after the hold and its safety window. Paid-deposit cancellations and refunds require manual handling.
+- Apply migration `0010_icy_black_bolt.sql` through Drizzle before deploying this feature to each database. In the sandbox, grant its dedicated application role access to the three new tables. Add real restaurants, slots, and events in the public admin panel after release.

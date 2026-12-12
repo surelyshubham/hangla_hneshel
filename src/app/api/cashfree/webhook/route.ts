@@ -4,6 +4,7 @@ import { verifyCashfreeSignature } from "@/lib/cashfree-signature";
 import { matchesPaidOrder } from "@/lib/payment-rules";
 import { getDatabase } from "@/lib/database";
 import { issueEntitlements,paymentOrders,subscriptions } from "@/db/schema";
+import { settlePopupOrder } from "@/lib/popup-payments";
 export const runtime="nodejs";
 export async function POST(request:Request){
   if(!cashfreeCredentialsConfigured())return new Response(null,{status:503});
@@ -17,6 +18,7 @@ export async function POST(request:Request){
   try{
     const id=externalId.slice(3),db=getDatabase(),[local]=await db.select().from(paymentOrders).where(eq(paymentOrders.id,id)).limit(1);if(!local)return new Response(null,{status:404});
     const remote=await cashfreeRequest(`/orders/${externalId}`);if(!matchesPaidOrder({id:externalId,amountPaisa:local.amountPaisa},remote))return new Response(null,{status:409});
+    if (local.kind === "popup") return new Response(null, { status: await settlePopupOrder(local.id, "paid") ? 200 : 409 });
     await db.transaction(async tx=>{
       const [order]=await tx.select().from(paymentOrders).where(eq(paymentOrders.id,id)).for("update");if(!order)throw new Error("Order missing");if(order.status==="paid")return;if(order.status!=="pending")throw new Error("Invalid order state");
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${order.userId}))`);
