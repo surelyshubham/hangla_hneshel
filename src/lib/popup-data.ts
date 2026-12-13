@@ -1,11 +1,20 @@
 import "server-only";
 import { and, asc, eq, gt, isNotNull, ne, or, sql } from "drizzle-orm";
 import { popupBookings, popupReplacements, popupSlots, restaurants } from "@/db/schema";
-import { cashfreeConfigured } from "@/lib/cashfree";
+import { cashfreeConfigured, cashfreeCredentialsConfigured } from "@/lib/cashfree";
 import { getDatabase } from "@/lib/database";
 
-export function popupDepositsConfigured() {
-  return process.env.ENABLE_POPUP_DEPOSITS === "true" && cashfreeConfigured();
+export function popupDepositProviderConfigured() {
+  return process.env.ENABLE_POPUP_DEPOSITS === "true" &&
+    (cashfreeConfigured() || (popupApprovalEnabled() && cashfreeCredentialsConfigured()));
+}
+
+export function popupDepositsConfigured(email: string) {
+  if (!popupDepositProviderConfigured()) return false;
+  if (process.env.CASHFREE_ENV !== "sandbox") return true;
+  const testers = (process.env.POPUP_SANDBOX_TEST_EMAILS ?? "").toLowerCase()
+    .split(",").map(value => value.trim()).filter(Boolean);
+  return testers.length ? testers.includes(email.trim().toLowerCase()) : cashfreeConfigured();
 }
 
 export function popupApprovalEnabled() {

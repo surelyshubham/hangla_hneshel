@@ -20,6 +20,7 @@ export default async function PopupBookingPage({ params, searchParams }: { param
   const ownSeats = replacing && own ? (event ? own.booking.partySize : 1) : 0;
   const remaining = Math.max(0, item.slot.capacity - item.used + ownSeats);
   const pendingCheckout = existing?.booking.status === "awaiting_deposit" && existing.booking.holdUntil && existing.booking.holdUntil > new Date();
+  const depositsEnabled = popupDepositsConfigured(reader.email);
   return (
     <>
       <Link className="text-link" href={event ? "/account/pop-ups" : `/account/restaurants/${item.slot.restaurantId}`}>← সময়সূচিতে ফিরুন</Link>
@@ -33,7 +34,7 @@ export default async function PopupBookingPage({ params, searchParams }: { param
         <p>{existing.slot.title} · {formatPopupDate(existing.slot.startsAt)} (IST) · {popupStatusLabel[existing.booking.status]}</p>
         <div className="popup-inline-links">
           <Link className="text-link" href={`/account/bookings#${existing.booking.id}`}>আমার বুকিং দেখুন</Link>
-          {pendingCheckout && <Link className="text-link" href={`/checkout/popup/${existing.booking.id}`}>অগ্রিম পেমেন্ট চালিয়ে যান</Link>}
+          {pendingCheckout && depositsEnabled && <Link className="text-link" href={`/checkout/popup/${existing.booking.id}`}>অগ্রিম পেমেন্ট চালিয়ে যান</Link>}
           {existing.booking.status === "confirmed" && !existing.replacementId && !replacing &&
             <Link className="text-link" href={`/account/pop-ups/${id}?replace=${existing.booking.id}`}>বুকিং বদলের অনুরোধ করুন</Link>}
         </div>
@@ -41,11 +42,11 @@ export default async function PopupBookingPage({ params, searchParams }: { param
         {existing.replacementId && <p>বুকিং বদলের অনুরোধ অনুমোদনের অপেক্ষায়।</p>}
       </section>}
       {existing && !replacing ? null : own && !approval ? <Link className="text-link" href={`/account/bookings#${own.booking.id}`}>আমার বুকিং দেখুন</Link>
-        : !remaining ? <p className="empty-state">এই সময়ের বুকিং পূর্ণ হয়েছে।</p> : approval && !popupDepositsConfigured() ? <p>অনলাইন বুকিং এখন চালু নেই।</p> : reader.emailVerified ? (
+        : !remaining ? <p className="empty-state">এই সময়ের বুকিং পূর্ণ হয়েছে।</p> : approval && !replacing && !depositsEnabled ? <p>অনলাইন বুকিং এখন চালু নেই।</p> : reader.emailVerified ? (
         <BookingForm
           slotId={id} kind={item.slot.kind} unit={item.priceUnit}
           unitPrice={event ? item.slot.ticketPriceInPaisa : item.priceInPaisa}
-          deposit={replacing ? 0 : approval ? bookingDepositPaisa : popupDepositsConfigured() ? item.slot.depositInPaisa : 0}
+          deposit={replacing ? 0 : approval ? bookingDepositPaisa : depositsEnabled ? item.slot.depositInPaisa : 0}
           minGuests={event ? 1 : item.minGuests}
           maxGuests={event ? remaining : item.maxGuests}
           sandbox={process.env.CASHFREE_ENV === "sandbox"}

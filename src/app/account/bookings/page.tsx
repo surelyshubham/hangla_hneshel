@@ -47,7 +47,7 @@ export default async function BookingsPage() {
           {refund && <p>{popupRefundStatusLabel(refund.status)} · {formatPopupAmount(refund.amountPaisa)}</p>}
           {replacementId && <p>বুকিং বদলের অনুরোধ অনুমোদনের অপেক্ষায়।</p>}
           {booking.reviewReason && <p>{booking.reviewReason}</p>}
-          {status === "awaiting_deposit" && !expired && popupDepositsConfigured() &&
+          {status === "awaiting_deposit" && !expired && popupDepositsConfigured(reader.email) &&
             <Link className="btn dark" href={`/checkout/popup/${booking.id}`}>অগ্রিম দিন</Link>}
           {status === "awaiting_deposit" && booking.paymentOrderId && <p className="muted">{booking.approvalRequired ? "পেমেন্ট যাচাই হলে অনুরোধ অনুমোদনের জন্য পাঠানো হবে।" : "অগ্রিম যাচাই হলে এই পৃষ্ঠায় বুকিং নিশ্চিত দেখাবে।"}</p>}
           {canCancel && <CancelBooking id={booking.id} refund={amountPaid ? formatPopupAmount(bookingRefundPaisa(amountPaid, booking.depositInPaisa, "customer")) : null} />}

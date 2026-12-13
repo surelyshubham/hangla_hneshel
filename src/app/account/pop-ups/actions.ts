@@ -28,7 +28,8 @@ export async function reservePopup(_previous: { message: string }, form: FormDat
   const displayedDeposit = input("deposit");
   const replacementId = input("replace");
   const approvalRequired = popupApprovalEnabled();
-  if (approvalRequired && !popupDepositsConfigured()) return { message: "অনলাইন বুকিং এখন চালু নেই। পরে চেষ্টা করুন।" };
+  const depositsEnabled = popupDepositsConfigured(reader.email);
+  if (approvalRequired && !replacementId && !depositsEnabled) return { message: "অনলাইন বুকিং এখন চালু নেই। পরে চেষ্টা করুন।" };
   if (approvalRequired && !replacementId && input("acceptTerms") !== "on") return { message: "বুকিং ও ফেরতের শর্তে সম্মতি দিন।" };
   if (!isPopupId(slotId) || !phone || !Number.isInteger(partySize) || partySize < 1 ||
       partySize > 10000 || purpose.length > 140 || requirements.length > 1500 ||
@@ -74,7 +75,7 @@ export async function reservePopup(_previous: { message: string }, form: FormDat
         slot.kind === "private" ? venue.priceInPaisa : slot.ticketPriceInPaisa,
         approvalRequired ? bookingDepositPaisa : slot.depositInPaisa, partySize, approvalRequired,
       );
-      const deposit = existing ? 0 : popupDepositsConfigured() ? price.depositInPaisa : 0;
+      const deposit = existing ? 0 : depositsEnabled ? price.depositInPaisa : 0;
       if (displayedTotal !== String(price.totalInPaisa) || displayedDeposit !== String(deposit)) {
         return { message: "বুকিংয়ের মূল্য বা অগ্রিম বদলেছে। পৃষ্ঠা রিফ্রেশ করে নতুন মূল্য দেখুন।" };
       }

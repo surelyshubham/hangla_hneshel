@@ -5,11 +5,12 @@ import { cashfreeConfigured,cashfreeRequest } from "@/lib/cashfree";
 import { getDatabase } from "@/lib/database";
 import { issueEntitlements,issues,magazines,paymentOrders,subscriptionPlans } from "@/db/schema";
 import { isNull } from "drizzle-orm";
-import { popupDepositsConfigured } from "@/lib/popup-data";
+import { popupDepositProviderConfigured, popupDepositsConfigured } from "@/lib/popup-data";
 import { preparePopupPayment } from "@/lib/popup-payments";
 export const runtime="nodejs";
 export async function POST(request:Request){
-  if(!cashfreeConfigured())return Response.json({error:"পেমেন্ট সুবিধা এখনো চালু হয়নি।"},{status:503});
+  const productCheckoutEnabled = cashfreeConfigured();
+  if (!productCheckoutEnabled && !popupDepositProviderConfigured()) return Response.json({error:"পেমেন্ট সুবিধা এখনো চালু হয়নি।"},{status:503});
   const origin=request.headers.get("origin"),expected=new URL(process.env.BETTER_AUTH_URL!).origin;
   if(origin!==expected)return Response.json({error:"অনুরোধটি গ্রহণ করা যায়নি।"},{status:403});
   const session=await auth.api.getSession({headers:request.headers});if(!session||!session.user.emailVerified)return Response.json({error:"যাচাইকৃত অ্যাকাউন্টে লগইন করুন।"},{status:401});
@@ -19,7 +20,7 @@ export async function POST(request:Request){
   if((kind!=="issue"&&kind!=="plan"&&kind!=="popup")||typeof id!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)||typeof phone!=="string"||!/^\d{10}$/.test(phone))return Response.json({error:"সঠিক পণ্য ও ১০ অঙ্কের ফোন নম্বর দিন।"},{status:400});
   try{
     if (kind === "popup") {
-      if (!popupDepositsConfigured()) return Response.json({ error: "পপ-আপের অনলাইন অগ্রিম এখন চালু নেই।" }, { status: 503 });
+      if (!popupDepositsConfigured(session.user.email)) return Response.json({ error: "পপ-আপের অনলাইন অগ্রিম এখন চালু নেই।" }, { status: 503 });
       const payment = await preparePopupPayment(id, session.user.id);
       if (!payment) return Response.json({ error: "এই বুকিংয়ে এখন অগ্রিম দেওয়া যাচ্ছে না।" }, { status: 409 });
       const order = await cashfreeRequest("/orders", {
@@ -46,6 +47,7 @@ export async function POST(request:Request){
       }
       return Response.json({ paymentSessionId: order.payment_session_id, mode: process.env.CASHFREE_ENV }, { headers: { "Cache-Control": "no-store" } });
     }
+    if (!productCheckoutEnabled) return Response.json({error:"পেমেন্ট সুবিধা এখনো চালু হয়নি।"},{status:503});
     const db=getDatabase();let title:string,amountPaisa:number,durationMonths:number|null=null;
     if(kind==="issue"){const [item]=await db.select({title:issues.title,amount:issues.priceInPaisa}).from(issues).innerJoin(magazines,eq(issues.magazineId,magazines.id)).where(and(eq(issues.id,id),eq(issues.status,"published"),eq(magazines.status,"published"),eq(issues.isPremium,true))).limit(1);if(!item||item.amount<1)return Response.json({error:"এই সংখ্যার মূল্য নির্ধারিত হয়নি।"},{status:400});const [owned]=await db.select({id:issueEntitlements.id}).from(issueEntitlements).where(and(eq(issueEntitlements.userId,session.user.id),eq(issueEntitlements.issueId,id),isNull(issueEntitlements.revokedAt))).limit(1);if(owned)return Response.json({error:"এই সংখ্যাটি আপনার সংগ্রহে আছে।"},{status:409});title=item.title;amountPaisa=item.amount;}
     else{const [item]=await db.select().from(subscriptionPlans).where(and(eq(subscriptionPlans.id,id),eq(subscriptionPlans.active,true))).limit(1);if(!item||item.priceInPaisa<1)return Response.json({error:"প্ল্যানটি পাওয়া যায়নি।"},{status:400});title=item.title;amountPaisa=item.priceInPaisa;durationMonths=item.durationMonths;}

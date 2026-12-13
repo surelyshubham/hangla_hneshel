@@ -115,7 +115,17 @@ Each Cashfree order uses `/account/history` as its customer return and `/api/cas
 
 ## Customer journey and booking approval sandbox
 
-The [separate Vercel sandbox](https://hangla-cashfree-sandbox.vercel.app) runs the fixes from branch `codex/hangla-journey-approval`. Migrations `0011_about_page.sql` and `0012_popup_approval.sql` were applied to `hangla_cashfree_sandbox`. The new booking tables require access for the dedicated sandbox application role. Keep the sandbox on `CASHFREE_ENV=sandbox` with `ENABLE_CASHFREE_CHECKOUT=true` and `ENABLE_POPUP_APPROVAL=true`. Use the sandbox URL for `BETTER_AUTH_URL` and for Cashfree callbacks. The public site continues to use its existing release.
+The [separate Vercel sandbox](https://hangla-cashfree-sandbox.vercel.app) was used for the original QA replay. Migrations `0011_about_page.sql` and `0012_popup_approval.sql` were applied to `hangla_cashfree_sandbox`. The new booking tables require access for the dedicated sandbox application role. For a repeat replay there, keep `CASHFREE_ENV=sandbox`, `ENABLE_CASHFREE_CHECKOUT=true` and `ENABLE_POPUP_APPROVAL=true`. Use the sandbox URL for `BETTER_AUTH_URL` and for Cashfree callbacks.
+
+### Main Hangla deployment
+
+The main `hangla_hneshel` Vercel project serves [the custom domain](https://www.hanglamagazine.com) from GitHub `main`. The migration was applied to its own Neon database and retained the four existing bookings. The new approval queue is at `/admin/pop-ups`.
+
+Set `CASHFREE_ENV=sandbox`, `ENABLE_POPUP_APPROVAL=true` and `ENABLE_POPUP_DEPOSITS=true` in the main project's Vercel Production environment. `POPUP_SANDBOX_TEST_EMAILS` identifies verified accounts that can open sandbox deposit checkout. The first tester is the existing administrator. From their signed-in session, use `/account/restaurants` or `/account/pop-ups` to try the customer journey. Keep `ENABLE_CASHFREE_CHECKOUT` unset or false so public magazine and subscription checkout stays closed. Until the main project has `CASHFREE_APP_ID` and `CASHFREE_SECRET_KEY` from the Cashfree Test Environment, new bookings show that online booking is unavailable. The booking mode requires payment before submitting a new request for review.
+
+Use the existing main Brevo sender and API key with `BOOKING_ALERT_ADMIN_EMAIL`. Booking alerts use the Brevo sandbox header. Registration verification continues to deliver through the existing Brevo flow. Use `/api/cashfree/webhook` on the canonical domain for main test callbacks.
+
+### Booking behavior
 
 1. The account and empty library link to the magazine catalogue. Issue cards use the uploaded cover or a readable title card. Premium preview limits are enforced on the PDF image endpoint. In sandbox the sample issues allow four pages. On 13 December 2026 the test titles `2` and `hulo` were returned to draft in the public catalogue with their uploads preserved. Upload and verify the approved Hangla PDF and cover before publishing a real issue.
 2. A private request or scheduled event booking takes one ₹99 sandbox deposit. Cashfree verification puts it in **অনুমোদনের অপেক্ষায়**. In `/admin/pop-ups`, open the booking and approve or decline it. Approval confirms the booking and credits ₹99 against the quoted balance. Customers track the booking and its payment at `/account/bookings` and `/account/history`.
