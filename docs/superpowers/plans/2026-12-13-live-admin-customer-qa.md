@@ -48,3 +48,15 @@ Playwright exercised 25 workflows on the live Hangla site. **17 passed, 6 failed
 ## Cleanup
 
 The temporary content, accounts, login sessions, and access fixtures were removed. Shared content was restored. This audit exercised the current deployment and produced the implementation plan and QA report.
+
+## Subscription release recheck
+
+| Workflow | Result | Evidence |
+| --- | --- | --- |
+| Administrator configures a shorter online plan | Pass | An isolated Playwright administrator created a three-month plan, edited its price, and saw the new price on the public page. The print term selector offered 12 months. |
+| Annual online checkout and access | Pass | The isolated mobile checkout preserved the plan through login, used the ₹599 quote, and showed the active membership in the reader account. A repeated payment callback created one access grant. |
+| Annual print checkout and dispatch | Pass | The isolated mobile checkout took a postal address and used the ₹1,699 total. The order had no connected reader or digital entitlement. The print admin recorded dispatch and the simulated Brevo endpoint accepted the notice. |
+| Admin reporting | Pass | The sandbox dashboard opened. The Readers, Subscriptions, and Payments tables found the test purchase records by email. Exact metric reconciliation across all date boundaries remains pending. |
+| Issue details and subscriber notices | Pass | The administrator saved issue details without a PDF, uploaded a PDF separately, published, then replaced and announced the revised PDF. The active reader received one simulated notice per version and could load page five. Page five returned 403 for the print guest. |
+| Live offers, postal checkout, and preview | Pass | The public deployment showed the two annual offers at 1440 px and 390 px. Login and registration kept the selected online package. Guest print checkout opened on Cashfree's actual sandbox domain with ₹1,699 in the order summary. The browser submitted no payment. The public PDF still served page four and blocked page five. |
+| Real subscriber email delivery | Pending | The release notice uses Brevo sandbox. The browser replay used a simulated provider and confirms the request and deduplication. |
