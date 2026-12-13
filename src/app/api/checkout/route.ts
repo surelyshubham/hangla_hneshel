@@ -1,24 +1,42 @@
 import { randomUUID } from "node:crypto";
 import { and,eq,isNull } from "drizzle-orm";
 import { auth } from "@/lib/auth";
-import { cashfreeConfigured,cashfreeRequest,cashfreeTesterAllowed,productCheckoutConfigured } from "@/lib/cashfree";
+import { cashfreeConfigured,cashfreeRequest,cashfreeTesterAllowed,guestIssueCheckoutEnabled,productCheckoutConfigured } from "@/lib/cashfree";
 import { getDatabase } from "@/lib/database";
 import { issueEntitlements,paymentOrders,subscriptionPlans } from "@/db/schema";
 import { publishedIssue } from "@/lib/issue-queries";
 import { issueCanBePurchased } from "@/lib/reader-rules";
 import { popupDepositProviderConfigured, popupDepositsConfigured } from "@/lib/popup-data";
 import { preparePopupPayment } from "@/lib/popup-payments";
+import { allowGuestCheckoutAttempt, guestCheckoutEmail, startGuestIssueOrder } from "@/lib/guest-issue-orders";
+import { isPopupId } from "@/lib/popup-rules";
 export const runtime="nodejs";
 export async function POST(request:Request){
   if (!cashfreeConfigured() && !popupDepositProviderConfigured()) return Response.json({error:"পেমেন্ট সুবিধা এখনো চালু হয়নি।"},{status:503});
   const origin=request.headers.get("origin"),expected=new URL(process.env.BETTER_AUTH_URL!).origin;
   if(origin!==expected)return Response.json({error:"অনুরোধটি গ্রহণ করা যায়নি।"},{status:403});
-  const session=await auth.api.getSession({headers:request.headers});if(!session||!session.user.emailVerified)return Response.json({error:"যাচাইকৃত অ্যাকাউন্টে লগইন করুন।"},{status:401});
-  let input:unknown;try{input=await request.json();}catch{return Response.json({error:"অনুরোধটি সঠিক নয়।"},{status:400});}
+  if (Number(request.headers.get("content-length") ?? 0) > 4096) return new Response(null, { status: 413 });
+  let input:unknown;try{const body=await request.text();if(Buffer.byteLength(body)>4096)return new Response(null,{status:413});input=JSON.parse(body);}catch{return Response.json({error:"অনুরোধটি সঠিক নয়।"},{status:400});}
   if(!input||typeof input!=="object")return Response.json({error:"অনুরোধটি সঠিক নয়।"},{status:400});
-  const {kind,id,phone}=input as Record<string,unknown>;
-  if((kind!=="issue"&&kind!=="plan"&&kind!=="popup")||typeof id!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)||typeof phone!=="string"||!/^\d{10}$/.test(phone))return Response.json({error:"সঠিক পণ্য ও ১০ অঙ্কের ফোন নম্বর দিন।"},{status:400});
+  const {kind,id,phone,email,attemptId}=input as Record<string,unknown>;
+  if((kind!=="issue"&&kind!=="plan"&&kind!=="popup")||typeof id!=="string"||!isPopupId(id)||typeof phone!=="string"||!/^\d{10}$/.test(phone))return Response.json({error:"সঠিক পণ্য ও ১০ অঙ্কের ফোন নম্বর দিন।"},{status:400});
+  const session = await auth.api.getSession({ headers: request.headers });
+  const publicIssue = kind === "issue" && guestIssueCheckoutEnabled();
   try{
+    if (publicIssue && !session?.user.emailVerified) {
+      const guestEmail = guestCheckoutEmail(email);
+      if (!guestEmail || typeof attemptId !== "string" || !isPopupId(attemptId)) {
+        return Response.json({ error: "সঠিক ইমেল ঠিকানা ও মোবাইল নম্বর দিন।" }, { status: 400 });
+      }
+      if (!await allowGuestCheckoutAttempt(request.headers)) {
+        return Response.json({ error: "অনেকবার চেষ্টা হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।" }, { status: 429 });
+      }
+      const item = await publishedIssue(id);
+      if (!item || !issueCanBePurchased(item)) return Response.json({ error: "এই সংখ্যাটি এখন কেনা যাচ্ছে না।" }, { status: 400 });
+      const result = await startGuestIssueOrder(item, { email: guestEmail, phone, attemptId, origin: expected });
+      return Response.json(result, { headers: { "Cache-Control": "no-store" } });
+    }
+    if (!session?.user.emailVerified) return Response.json({ error: "যাচাইকৃত অ্যাকাউন্টে লগইন করুন।" }, { status: 401 });
     if (kind === "popup") {
       if (!popupDepositsConfigured(session.user.email)) return Response.json({ error: "পপ-আপের অনলাইন অগ্রিম এখন চালু নেই।" }, { status: 503 });
       const payment = await preparePopupPayment(id, session.user.id);
@@ -48,7 +66,7 @@ export async function POST(request:Request){
       return Response.json({ paymentSessionId: order.payment_session_id, mode: process.env.CASHFREE_ENV }, { headers: { "Cache-Control": "no-store" } });
     }
     if (!productCheckoutConfigured(kind)) return Response.json({error:"এই পণ্যের পেমেন্ট সুবিধা এখনো চালু হয়নি।"},{status:503});
-    if (!cashfreeTesterAllowed(session.user.email)) return Response.json({error:"পরীক্ষামূলক কেনাকাটা শুধু অনুমোদিত অ্যাকাউন্টের জন্য।"},{status:403});
+    if (!publicIssue && !cashfreeTesterAllowed(session.user.email)) return Response.json({error:"পরীক্ষামূলক কেনাকাটা শুধু অনুমোদিত অ্যাকাউন্টের জন্য।"},{status:403});
     const db=getDatabase();let title:string,amountPaisa:number,durationMonths:number|null=null;
     if (kind === "issue") {
       const item = await publishedIssue(id);

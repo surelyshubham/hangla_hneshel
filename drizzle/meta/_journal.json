@@ -92,6 +92,13 @@
       "when": 1797141346559,
       "tag": "0012_popup_approval",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797169521949,
+      "tag": "0013_guest_issue_checkout",
+      "breakpoints": true
     }
   ]
 }

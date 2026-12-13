@@ -39,10 +39,10 @@ export async function settlePopupOrder(id: string, status: "paid" | "expired") {
   return getDatabase().transaction(async tx => {
     const [owner] = await tx.select({ userId: paymentOrders.userId }).from(paymentOrders)
       .where(and(eq(paymentOrders.id, id), eq(paymentOrders.kind, "popup")));
-    if (!owner) return null;
+    if (!owner?.userId) return null;
     await lockPopupReader(tx, owner.userId);
     const [order] = await tx.select().from(paymentOrders).where(eq(paymentOrders.id, id)).for("update");
-    if (order?.kind !== "popup") return null;
+    if (order?.kind !== "popup" || !order.userId) return null;
     const [item] = await tx.select({ booking: popupBookings, startsAt: popupSlots.startsAt, active: popupSlots.active })
       .from(popupBookings).innerJoin(popupSlots, eq(popupSlots.id, popupBookings.slotId))
       .where(and(eq(popupBookings.paymentOrderId, id), eq(popupBookings.userId, order.userId)))

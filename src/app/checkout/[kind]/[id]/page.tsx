@@ -4,7 +4,7 @@ import Link from "@/app/components/pending-link";
 import PublicHeader from "@/app/components/public-header";
 import SupportLinks from "@/app/components/support-links";
 import { getRequestSession } from "@/lib/authorization";
-import { productCheckoutAccess, sandboxCheckoutTesters } from "@/lib/cashfree";
+import { guestIssueCheckoutEnabled, productCheckoutAccess, sandboxCheckoutTesters } from "@/lib/cashfree";
 import { getDatabase } from "@/lib/database";
 import { popupBookings,popupSlots,subscriptionPlans } from "@/db/schema";
 import { popupBookingNotice, popupDepositsConfigured } from "@/lib/popup-data";
@@ -64,7 +64,9 @@ export default async function Checkout({params}:{params:Promise<{kind:string;id:
     title = item.title;
     price = item.priceInPaisa;
   }
-  const access = productCheckoutAccess(kind, session?.user);
+  const directCheckout = kind === "issue" && guestIssueCheckoutEnabled();
+  const access = directCheckout ? "ready" : productCheckoutAccess(kind, session?.user);
+  const guestEmail = directCheckout && !session?.user.emailVerified ? session?.user.email ?? "" : undefined;
   const sandbox = process.env.CASHFREE_ENV === "sandbox";
   return (
     <>
@@ -75,12 +77,12 @@ export default async function Checkout({params}:{params:Promise<{kind:string;id:
         <p>{title} · {new Intl.NumberFormat("bn-IN", { style: "currency", currency: "INR" }).format(price / 100)}</p>
         {kind === "issue" && <Link href={`/reader/${id}`} className="text-link">প্রিভিউ পড়ুন →</Link>}
         <div className="checkout-policies">
-          <p>পেমেন্ট নিশ্চিত হলে আপনার অ্যাকাউন্টে পড়ার সুযোগ চালু হবে।</p>
+          <p>{guestEmail !== undefined ? "সরাসরি পেমেন্ট করুন। পেমেন্টের পরে একই ইমেল দিয়ে সংখ্যাটি আপনার সংগ্রহে নিন।" : "পেমেন্ট নিশ্চিত হলে আপনার অ্যাকাউন্টে পড়ার সুযোগ চালু হবে।"}</p>
           {sandbox && access === "ready" && <p>এটি পরীক্ষামূলক পেমেন্ট। Cashfree-এর টেস্ট কার্ড ব্যবহার করুন।</p>}
           {sandbox && access === "sign-in" && sandboxCheckoutTesters().length > 0 && <p>{productCheckoutMessage.restricted}</p>}
           <SupportLinks label="ক্রয়ের শর্ত ও সহায়তা" />
         </div>
-        {access === "ready" && <CheckoutForm kind={kind} id={id} />}
+        {access === "ready" && <CheckoutForm kind={kind} id={id} guestEmail={guestEmail} />}
         {access === "sign-in" && <>
           <p>সংখ্যাটি আপনার সংগ্রহে রাখতে লগইন করুন বা একটি পাঠক অ্যাকাউন্ট তৈরি করুন।</p>
           <div className="purchase-actions">

@@ -1,9 +1,57 @@
 "use client";
-import { useState,type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import Script from "next/script";
 declare global {interface Window {Cashfree?: (options:{mode:string})=>{checkout:(options:{paymentSessionId:string;redirectTarget:string})=>Promise<{error?:{message?:string}}>};}}
-export default function CheckoutForm({kind,id,phone}:{kind:string;id:string;phone?:string}){
-  const [message,setMessage]=useState(""),[pending,setPending]=useState(false),[loaded,setLoaded]=useState(false);
-  async function submit(event:FormEvent<HTMLFormElement>){event.preventDefault();const data=new FormData(event.currentTarget);setPending(true);setMessage("");try{if(!window.Cashfree)throw new Error("পেমেন্ট পৃষ্ঠা লোড হয়নি।");const res=await fetch("/api/checkout",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({kind,id,phone:String(data.get("phone")??"")})});const result=await res.json();if(!res.ok)throw new Error(result.error);const checkout=window.Cashfree({mode:result.mode});const outcome=await checkout.checkout({paymentSessionId:result.paymentSessionId,redirectTarget:"_self"});if(outcome.error)throw new Error(outcome.error.message||"পেমেন্ট শুরু করা যায়নি।");}catch(error){setMessage(error instanceof Error?error.message:"আবার চেষ্টা করুন।");setPending(false);}}
-  return <><Script src="https://sdk.cashfree.com/js/v3/cashfree.js" onReady={()=>setLoaded(true)} onError={()=>setMessage("পেমেন্ট পৃষ্ঠা লোড হয়নি।")}/><form className="content-form" onSubmit={submit}><label>মোবাইল নম্বর<input name="phone" type="tel" inputMode="numeric" autoComplete="tel-national" pattern="[0-9]{10}" maxLength={10} required defaultValue={phone} readOnly={!!phone} aria-describedby="phone-help"/></label><small id="phone-help">{phone ? "বুকিংয়ের সময় দেওয়া মোবাইল নম্বর।" : "১০ অঙ্কের ভারতীয় মোবাইল নম্বর দিন।"}</small><button className="btn dark" disabled={pending||!loaded}>{pending?"অপেক্ষা করুন…":"পেমেন্টে যান"}</button>{message&&<p role="alert">{message}</p>}</form></>;
+export default function CheckoutForm({ kind, id, phone, guestEmail }: {
+  kind: "issue" | "plan" | "popup"; id: string; phone?: string; guestEmail?: string;
+}) {
+  const [message, setMessage] = useState("");
+  const [pending, setPending] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const attempt = useRef<string | undefined>(undefined);
+  const router = useRouter();
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    setPending(true);
+    setMessage("");
+    try {
+      if (!window.Cashfree) throw new Error("পেমেন্ট পৃষ্ঠা লোড হয়নি।");
+      if (guestEmail !== undefined) attempt.current ??= crypto.randomUUID();
+      const response = await fetch("/api/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind, id, phone: data.get("phone"), email: data.get("email"), attemptId: attempt.current }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "পেমেন্ট শুরু করা যায়নি।");
+      if (result.redirectTo) {
+        router.replace(result.redirectTo);
+        return;
+      }
+      const checkout = window.Cashfree({ mode: result.mode });
+      const outcome = await checkout.checkout({ paymentSessionId: result.paymentSessionId, redirectTarget: "_self" });
+      if (outcome.error) throw new Error(outcome.error.message || "পেমেন্ট শুরু করা যায়নি।");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "আবার চেষ্টা করুন।");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return <>
+    <Script src="https://sdk.cashfree.com/js/v3/cashfree.js" onReady={() => setLoaded(true)} onError={() => setMessage("পেমেন্ট পৃষ্ঠা লোড হয়নি।")} />
+    <form className="content-form" onSubmit={submit}>
+      {guestEmail !== undefined && <>
+        <label>ইমেল<input name="email" type="email" autoComplete="email" maxLength={254} defaultValue={guestEmail} required aria-describedby="checkout-email-help" /></label>
+        <small id="checkout-email-help">কেনা সংখ্যাটি পড়তে পরে এই ইমেলটি ব্যবহার করুন।</small>
+      </>}
+      <label>মোবাইল নম্বর<input name="phone" type="tel" inputMode="numeric" autoComplete="tel-national" pattern="[0-9]{10}" maxLength={10} required defaultValue={phone} readOnly={!!phone} aria-describedby="phone-help" /></label>
+      <small id="phone-help">{phone ? "বুকিংয়ের সময় দেওয়া মোবাইল নম্বর।" : "১০ অঙ্কের ভারতীয় মোবাইল নম্বর দিন।"}</small>
+      <button className="btn dark" disabled={pending || !loaded}>{pending ? "অপেক্ষা করুন…" : "পেমেন্টে যান"}</button>
+      {message && <p role="alert">{message}</p>}
+    </form>
+  </>;
 }

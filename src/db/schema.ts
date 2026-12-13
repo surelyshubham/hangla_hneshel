@@ -107,7 +107,8 @@ export const subscriptionPlans = pgTable("subscription_plans", {
 });
 export const paymentOrders = pgTable("payment_orders", {
   id: uuid("id").defaultRandom().primaryKey(),
-  userId: text("user_id").notNull().references(() => authUser.id),
+  userId: text("user_id").references(() => authUser.id),
+  guestEmail: varchar("guest_email", { length: 254 }),
   kind: varchar("kind",{length:20}).notNull(),
   issueId: uuid("issue_id").references(() => issues.id),
   planId: uuid("plan_id").references(() => subscriptionPlans.id),
@@ -117,7 +118,10 @@ export const paymentOrders = pgTable("payment_orders", {
   status: varchar("status",{length:20}).notNull().default("pending"),
   paidAt: timestamp("paid_at",{withTimezone:true}),
   createdAt: timestamp("created_at",{withTimezone:true}).notNull().defaultNow(),
-});
+}, table => [
+  check("payment_orders_has_owner", sql`${table.userId} is not null or (${table.kind} = 'issue' and ${table.guestEmail} is not null)`),
+  index("payment_orders_guest_email_idx").on(table.guestEmail).where(sql`${table.userId} is null and ${table.status} = 'paid'`),
+]);
 export const issueCovers = pgTable("issue_covers", {
   issueId: uuid("issue_id").primaryKey().references(() => issues.id, { onDelete: "cascade" }),
   imageData: bytea("image_data").notNull(),

@@ -19,7 +19,7 @@ test("checkout uses authenticated verified user and server price",{skip:process.
     process.env.ENABLE_CASHFREE_SUBSCRIPTIONS = "true";
     process.env.POPUP_SANDBOX_TEST_EMAILS = "other-tester@example.invalid";
     assert.equal((await POST(req("http://127.0.0.1:3006",cookie))).status,403);
-    assert.equal(captured, undefined);
+    assert.deepEqual(captured, undefined);
     process.env.POPUP_SANDBOX_TEST_EMAILS = email.toUpperCase();
     const response=await POST(req("http://127.0.0.1:3006",cookie));assert.equal(response.status,200);assert.equal(captured?.order_amount,600);assert.equal(captured?.order_currency,"INR");
     const orders=await db.select().from(paymentOrders).where(eq(paymentOrders.userId,userId));assert.equal(orders.length,1);assert.equal(orders[0].amountPaisa,60000);assert.equal(orders[0].status,"pending");

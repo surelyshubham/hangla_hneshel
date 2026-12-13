@@ -43,6 +43,11 @@ export async function POST(request:Request){
     }
     await db.transaction(async tx=>{
       const [order]=await tx.select().from(paymentOrders).where(eq(paymentOrders.id,id)).for("update");if(!order)throw new Error("Order missing");if(order.status==="paid")return;if(order.status!=="pending")throw new Error("Invalid order state");
+      if (order.kind === "issue" && order.issueId && !order.userId && order.guestEmail) {
+        await tx.update(paymentOrders).set({ status: "paid", paidAt: new Date() }).where(eq(paymentOrders.id, id));
+        return;
+      }
+      if (!order.userId) throw new Error("Order owner missing");
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${order.userId}))`);
       if(order.kind==="issue" && order.issueId){await tx.insert(issueEntitlements).values({userId:order.userId,issueId:order.issueId}).onConflictDoUpdate({target:[issueEntitlements.userId,issueEntitlements.issueId],set:{revokedAt:null,grantedAt:new Date()}});}
       else if(order.kind==="plan" && order.durationMonths && order.durationMonths>0){const now=new Date();const [existing]=await tx.select({latest:sql<Date|null>`max(${subscriptions.endsAt})`}).from(subscriptions).where(and(eq(subscriptions.userId,order.userId),gt(subscriptions.endsAt,now),or(isNull(subscriptions.revokedAt),gt(subscriptions.revokedAt,now))));const start=existing?.latest && new Date(existing.latest)>now?new Date(existing.latest):now;await tx.insert(subscriptions).values({userId:order.userId,startsAt:start,endsAt:sql`${start.toISOString()}::timestamptz + make_interval(months => ${order.durationMonths})`});}

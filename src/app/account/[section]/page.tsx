@@ -4,11 +4,13 @@ import { notFound } from "next/navigation";
 import { and,desc,eq,gt,isNull,lte,or } from "drizzle-orm";
 import { requireReader } from "@/lib/authorization";
 import { getDatabase } from "@/lib/database";
+import { claimGuestIssueOrders } from "@/lib/guest-issue-orders";
 import { issueEntitlements,issues,magazines,subscriptions,paymentOrders,popupBookings,popupRefunds } from "@/db/schema";
 import { formatPopupAmount, popupRefundStatusLabel } from "@/lib/popup-rules";
 export const dynamic="force-dynamic";
 export default async function AccountSection({params}:{params:Promise<{section:string}>}){
   const [{section}, user] = await Promise.all([params, requireReader()]);
+  if (section === "library" || section === "history") await claimGuestIssueOrders(user);
   const session = { user };
   const db = getDatabase();
   if(section==="profile")return <><h2 className="account-title">প্রোফাইল</h2><div className="panel"><p>নাম: {session.user.name}</p><p>ইমেল: {session.user.email}</p></div></>;

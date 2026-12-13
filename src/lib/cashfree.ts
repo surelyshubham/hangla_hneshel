@@ -23,6 +23,11 @@ export function productCheckoutConfigured(kind: "issue" | "plan") {
   return cashfreeConfigured() && (kind === "issue" || process.env.ENABLE_CASHFREE_SUBSCRIPTIONS !== "false");
 }
 
+export function guestIssueCheckoutEnabled() {
+  return process.env.ENABLE_GUEST_ISSUE_CHECKOUT === "true" && process.env.CASHFREE_ENV === "sandbox" &&
+    Boolean(process.env.BETTER_AUTH_SECRET) && productCheckoutConfigured("issue");
+}
+
 export type ProductCheckoutAccess = "ready" | "sign-in" | "restricted" | "verify" | "closed";
 
 export function productCheckoutAccess(kind: "issue" | "plan", reader?: { email: string; emailVerified: boolean }): ProductCheckoutAccess {
