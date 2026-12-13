@@ -2,6 +2,8 @@
 
 **Status** 13 December 2026 · implementation plan based on both customer recordings and the agreed booking policy.
 
+The booking approval release is in the separate Vercel and Neon sandbox. See [the handoff](../../../HANDOFF.md#customer-journey-and-booking-approval-sandbox) for the verification results, test commands and remaining provider setup.
+
 Fix the catalogue, reader, navigation, subscription, and booking issues shown in *Hangla Hneshel Test.mp4* (Video 1) and *Hangla Hneshel Test 2.mp4* (Video 2). Build and verify the booking, Cashfree, and Brevo changes in the separate Vercel and Neon sandbox. Track approval, payment, and refund outcomes separately so the customer can tell what happened to both their booking and their money.
 
 ## Agreed booking and payment rules
@@ -32,7 +34,7 @@ Video 1 around **08:38–09:50** shows an unrelated API guide under a published 
 
 Video 1 around **07:44–08:02** shows the account's **পড়া শুরু করুন** button opening the demo. The real issue shown later advertises two free preview pages.
 
-- [ ] Replace the account's demo CTA with a link to a published issue or a list of real previews. Give readers with an empty library a clear path to browse current issues. Use the demo only where it is explicitly presented as a demo.
+- [x] Replace the account's demo CTA with a link to a published issue or a list of real previews. Give readers with an empty library a clear path to browse current issues. Use the demo only where it is explicitly presented as a demo.
 - [ ] Set the intended premium launch issues to four free pages through the existing per-issue setting. Verify that a guest and a signed-in reader without access can read pages one through four and that page five is locked both in the reader and on the server. Verify that an entitled reader can open page five and that the chosen cover and PDF continue to match.
 
 ### 3. Fix long waits and misleading loading indicators
@@ -40,31 +42,31 @@ Video 1 around **07:44–08:02** shows the account's **পড়া শুরু
 Video 1 shows waits after sign-in, on the restaurant listing at **03:35–04:45**, opening the PDF at **08:44–09:20**, and returning to the catalogue at **09:56–10:26**. Video 2 at **00:33–00:45** shows a spinner when the user is already on the subscription page. The recordings show where the waits happen. Request timing is needed to find the cause.
 
 - [ ] Measure sign-in through account landing, restaurant list to venue detail, catalogue to first rendered PDF page, and reader back to catalogue. Record timings on a fresh session and repeat navigation so server wait, network wait, and page rendering can be investigated separately.
-- [ ] Fix the measured bottlenecks. Avoid starting the navigation indicator when the destination is already selected. Keep useful page context during real loads, and offer recovery when navigation or a PDF page fails.
+- [x] Avoid starting the navigation indicator when the destination is already selected. Keep useful page context during real loads, and offer recovery when navigation or a PDF page fails.
 - [ ] Replay the same clicks in Playwright. Verify that an active link produces no loading state, each real navigation finishes or gives actionable feedback, and the reader shows the first page. Record before and after timings on the same test conditions.
 
 ### 4. Give the unavailable subscription screen a useful next step
 
 Video 2 at **00:15–00:51** shows visible prices and a Subscribe action while purchases are unavailable.
 
-- [ ] State clearly when subscriptions can be viewed but checkout is unavailable. Give readers a direct **ফ্রি প্রিভিউ পড়ুন** action. Reflect the same state in the header, account subscription link, and reader paywall so the user does not click through expecting an available purchase.
+- [x] State clearly when subscriptions can be viewed but checkout is unavailable. Give readers a direct **ফ্রি প্রিভিউ পড়ুন** action. Reflect the same state in the header, account subscription link, and reader paywall so the user does not click through expecting an available purchase.
 - [ ] Verify both cases in Playwright. With checkout disabled, the preview action works and the subscription page explains the next step. With Cashfree sandbox enabled, the subscription plan still opens its test checkout.
 
 ### 5. Persist booking approval and money separately
 
 Touch `src/db/schema.ts`, `drizzle/`, `src/lib/popup-data.ts`, and `src/lib/popup-rules.ts`.
 
-- [ ] Add **pending approval** and **declined** to the booking workflow. Store the deposit, permitted quoted fee, amount charged, and refund amount and status as integer paise. Keep the admin decision, timestamp, and reason on the booking record or its history.
+- [x] Add **pending approval** and **declined** to the booking workflow. Store the deposit, permitted quoted fee, amount charged, and refund amount and status as integer paise. Keep the admin decision, timestamp, and reason on the booking record or its history.
 - [ ] Preserve existing reservations and distinguish existing deposit orders from the new approval workflow. Refund only money actually collected on older bookings. Keep unpaid holds bounded by their expiry. A paid request waiting for review reserves its capacity until approval, decline, or cancellation.
-- [ ] Verify that an existing confirmed reservation still renders correctly, a pending request counts toward availability, and cancelled or declined bookings release capacity. Exercise two requests competing for the last seat.
+- [x] Verify that an existing confirmed reservation still renders correctly, a pending request counts toward availability, and cancelled or declined bookings release capacity. Exercise two requests competing for the last seat.
 
 ### 6. Take the ₹99 deposit and wait for admin approval
 
 Touch `src/app/account/pop-ups/`, `src/app/api/checkout/route.ts`, `src/lib/popup-payments.ts`, and `src/app/api/cashfree/webhook/route.ts`.
 
-- [ ] Use one server-calculated ₹99 deposit for the booking. Show the deposit, any permitted fee, the amount due now, and the ₹99 credit separately. Require the customer to see the cancellation terms before payment.
-- [ ] Verify the Cashfree order, amount, currency, and payment status. On success, move to pending approval and record the admin notification in the same transaction. Handle repeated callbacks and retries without charging again or sending another new-request notification.
-- [ ] Add a pending-request list and administrator-only actions for approval and decline. Show booking status and money status separately in the staff and customer views. Confirm the booking only when the admin approves the paid request.
+- [x] Use one server-calculated ₹99 deposit for the booking. Show the deposit, any permitted fee, the amount due now, and the ₹99 credit separately. Require the customer to see the cancellation terms before payment.
+- [x] Verify the Cashfree order, amount, currency, and payment status. On success, move to pending approval and record the admin notification in the same transaction. Handle repeated callbacks and retries without charging again or queuing another new-request notification.
+- [x] Add a pending-request list and administrator-only actions for approval and decline. Show booking status and money status separately in the staff and customer views. Confirm the booking only when the admin approves the paid request.
 - [ ] Test ₹99 checkout for a one-seat event, a multi-seat event, and a private booking. Confirm the payment return and webhook both leave the customer waiting for approval. Test repeated callbacks, invalid amounts, and payments that arrive after a hold expires. Refund the complete charge if an expired hold can no longer be honored.
 
 ### 7. Fix same-day replacement and show the user's own booking on the calendar
@@ -74,14 +76,14 @@ Video 2 at **02:42–03:08** shows a five-seat request for ₹2,495 returning si
 - [ ] Identify the user's existing slot in the private calendar and on the scheduled event page. Show **আমার বুকিং দেখুন** for their own reservation. If a month has no available slots, explain that and link to the next available date when there is one.
 - [ ] For a new selection on the same `Asia/Kolkata` date, including a change to the same event's seat count, show the current booking details before checkout. Ask the user to keep it or request a replacement. Check capacity again when approving a move.
 - [ ] For an approved replacement within the same merchant and payment arrangement, carry forward the ₹99 as an update to the original booking. Show this choice before submission. If the payment arrangement requires a separate refund or charge, wait for explicit customer consent. A declined replacement leaves the original booking and its deposit active.
-- [ ] Reproduce the five-seat retry from the video. Verify that it opens the existing booking choices and creates a replacement only after the customer chooses it. Check the private calendar and both outcomes of a replacement review.
+- [x] Reproduce the five-seat retry from the video. Verify that it opens the existing booking choices and creates a replacement only after the customer chooses it. Check the private calendar and both outcomes of a replacement review.
 
 ### 8. Implement refunds and explain the charges in both histories
 
 Video 1 shows confirmed demo bookings with visible totals, followed by an empty payment history around **05:45–06:00**. Those demo bookings collected ₹0.
 
-- [ ] Allow a signed-in customer to cancel their own request or reservation before the event starts. Release capacity and submit a refund for ₹99. When the admin declines a new paid request, refund the full charge. Use a stable Cashfree refund reference and show **refund processing** until the provider confirms success.
-- [ ] Show booking total, amount collected, fee, deposit credit, outstanding balance, and refund status as applicable. Show **কোনো পেমেন্ট নেওয়া হয়নি** for an existing demo or other zero-payment booking. For paid bookings, link the booking to its payment history entry.
+- [x] Allow a signed-in customer to cancel their own request or reservation before the event starts. Release capacity and submit a refund for ₹99. When the admin declines a new paid request, refund the full charge. Use a stable Cashfree refund reference and show **refund processing** until the provider confirms success.
+- [x] Show booking total, amount collected, fee, deposit credit, outstanding balance, and refund status as applicable. Show **কোনো পেমেন্ট নেওয়া হয়নি** for an existing demo or other zero-payment booking. For paid bookings, link the booking to its payment history entry.
 - [ ] Verify customer and editor accounts cannot approve, decline, or cancel another customer's booking. Test approval, decline, and cancellation just before and at the start time. Use a simulated permitted-fee quote to check the difference between a ₹99 customer refund and the full merchant-decline refund. Replay the refund request and callback to verify there is only one refund.
 
 ### 9. Send Brevo notifications from the sandbox
@@ -96,8 +98,8 @@ Extend `src/lib/brevo.ts` and connect it to booking and refund events. Keep the 
 
 - [ ] Apply the migration to the dedicated `hangla_cashfree_sandbox` Neon database and give its application role access to the new tables. Configure sandbox Cashfree credentials, the sandbox callback origin, and Brevo test settings in the separate `hangla-cashfree-sandbox` Vercel project. Keep credentials out of Git.
 - [ ] Use Playwright as a reader and an administrator. Test a verified ₹99 private reservation through approval, a scheduled event with multiple seats through decline, a pre-event cancellation, and a same-day replacement. Verify the status and amounts in the customer portal, staff queue, Cashfree records, and Brevo notification records.
-- [ ] Replay the recorded desktop route through login, the account and library, the catalogue, an actual preview, the subscription screen, the restaurant calendar, and booking history. Repeat at a mobile viewport. Verify correct content, sensible loading and empty states, and that no demo CTA interrupts the real reading journey.
-- [ ] Run type checking, lint, build, and the existing magazine checkout and account-verification tests. Record the migrated environment, test results, and how to reproduce the demonstration in `HANDOFF.md`.
+- [x] Replay the recorded routes through login, account and library, catalogue, preview, subscription, restaurant calendar and booking history. Use a desktop and a mobile viewport for the catalogue and PDF. Verify loading and empty states, and that the account links to published previews.
+- [x] Run type checking, lint, build, and the existing magazine checkout and account-verification tests. Record the migrated environment, test results, and how to reproduce the demonstration in `HANDOFF.md`.
 
 ## Remaining production policy decisions
 

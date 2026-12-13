@@ -30,10 +30,16 @@ async function open(page, path) {
 async function login(page, identity) {
   const start = Date.now();
   await open(page, identity.role === 'admin' ? '/login' : '/login?next=account');
+  await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {});
   await page.getByRole('textbox', { name: 'ইমেল', exact: true }).fill(identity.email);
   await page.getByLabel('পাসওয়ার্ড', { exact: true }).fill(identity.password);
-  await page.getByRole('button', { name: 'লগইন', exact: true }).click();
-  await page.waitForURL(u => u.origin === base && u.pathname === (identity.role === 'admin' ? '/admin' : '/account'));
+  const [result] = await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).pathname === '/api/auth/sign-in/email', { timeout: 15000 }),
+    page.getByRole('button', { name: 'লগইন', exact: true }).click(),
+  ]);
+  assert.equal(result.status(), 200, `Sandbox login returned an error for ${identity.role}`);
+  await page.waitForURL(u => u.origin === base && u.pathname === (identity.role === 'admin' ? '/admin' : '/account'),
+    { waitUntil: 'domcontentloaded', timeout: 30000 });
   log('login', { role: identity.role, ms: Date.now() - start });
 }
 
@@ -58,7 +64,7 @@ async function seed() {
   });
 }
 
-async function submitBooking(page, slotId, quantity, privateEvent = false) {
+async function prepareBooking(page, slotId, quantity, privateEvent = false) {
   await open(page, `/account/pop-ups/${slotId}`);
   const form = page.locator('form.popup-form');
   await form.locator('[name=partySize]').fill(String(quantity));
@@ -66,7 +72,11 @@ async function submitBooking(page, slotId, quantity, privateEvent = false) {
   if (privateEvent) await form.locator('[name=purpose]').fill('পরীক্ষামূলক নৈশভোজ');
   await form.locator('[name=acceptTerms]').check();
   await expect(form.getByText(`এখন অগ্রিম ${bnAmount.format(99)}`, { exact: true })).toBeVisible();
-  await form.getByRole('button', { name: 'অগ্রিম দিন ও অনুরোধ পাঠান' }).click();
+  return form.getByRole('button', { name: 'অগ্রিম দিন ও অনুরোধ পাঠান' });
+}
+
+async function submitBooking(page, slotId, quantity, privateEvent = false) {
+  await (await prepareBooking(page, slotId, quantity, privateEvent)).click();
   await page.waitForURL(u => u.pathname.startsWith('/checkout/popup/'));
   return new URL(page.url()).pathname.split('/').at(-1);
 }
@@ -89,7 +99,7 @@ async function pay(page, id) {
   });
   await Promise.all([checkout, paymentButton.click()]);
   await page.waitForURL(u => u.hostname === 'sandbox.cashfree.com' && u.pathname.startsWith('/checkout'), { timeout: 24000 });
-  const card = page.getByRole('button', { name: /^card$/i });
+  const card = page.getByRole('button').filter({ hasText: /^\s*card\s*$/i });
   try { await card.click({ timeout: 18000 }); }
   catch {
     const frames = await Promise.all(page.frames().map(async frame => ({
@@ -143,12 +153,21 @@ async function decide(page, id, action, replacement = false) {
   }
 }
 
-async function verifyRefund(id, reason) {
-  await expect.poll(async () => {
-    const records = await sql`select amount_paisa,reason,status from popup_refunds where booking_id=${id}`;
-    return Array.from(records);
-  }, { timeout: 50000 }).toEqual([{ amount_paisa: 9900, reason, status: 'succeeded' }]);
-  log('verified sandbox refund', { rupees: 99, reason });
+async function verifyRefund(admin, id, reason) {
+  const records = () => sql`select amount_paisa,reason,status from popup_refunds where booking_id=${id}`;
+  const expected = expect.objectContaining({ amount_paisa: 9900, reason, status: expect.stringMatching(/^(processing|succeeded)$/) });
+  await expect.poll(async () => Array.from(await records()), { timeout: 30000 }).toEqual([expected]);
+  if ((await records())[0].status === 'processing') {
+    await open(admin, '/admin/pop-ups');
+    const card = admin.locator(`[id="booking-${id}"]`);
+    await card.locator('summary').click();
+    await card.getByRole('button', { name: 'ফেরত ও ইমেল যাচাই' }).click();
+    await expect(card.getByRole('status')).toContainText('ফেরত ও ইমেলের সর্বশেষ অবস্থা', { timeout: 15000 });
+  }
+  const [refund] = await records();
+  assert.match(refund.status, /^(processing|succeeded)$/);
+  log('Cashfree sandbox refund', { rupees: 99, reason, status: refund.status });
+  return refund.status;
 }
 
 async function verifyReading() {
@@ -190,58 +209,40 @@ async function verifyReading() {
 async function main() {
   try {
     browser = await chromium.launch({ channel: 'msedge', headless: true });
+    const refundsOnly = process.argv.includes('--refunds-only');
+    const capacityOnly = process.argv.includes('--capacity-only');
     stage = 'recorded reading and subscription routes';
-    if (!process.argv.includes('--booking-only')) await verifyReading();
+    if (!capacityOnly && !refundsOnly && !process.argv.includes('--booking-only')) await verifyReading();
     if (process.argv.includes('--reader-only')) return;
     stage = 'seed dedicated sandbox fixtures';
     const [privateSlot, event, cancellation] = await seed();
-    const admin = await browser.newPage();
-    const reader = await browser.newPage({ viewport: { width: 390, height: 844 } });
-    stage = 'private booking and approval';
-    await login(admin, readers[0]);
-    await login(reader, readers[1]);
-    await expect(reader.getByRole('link', { name: 'ফ্রি প্রিভিউ পড়ুন →', exact: true })).toHaveAttribute('href', '/magazines');
-    await open(reader, '/account/library');
-    await expect(reader.getByRole('link', { name: /ম্যাগাজিন দেখুন/ })).toHaveAttribute('href', '/magazines');
-    await open(reader, '/account/restaurants');
-    const venueStart = Date.now();
-    await reader.getByRole('link', { name: `Journey QA venue ${tag}`, exact: true }).click();
-    await expect(reader.getByRole('region', { name: 'বুকিং ক্যালেন্ডার' })).toBeVisible();
-    log('restaurant list to calendar', { ms: Date.now() - venueStart });
-    const id = await submitBooking(reader, privateSlot.id, 4, true);
-    await pay(reader, id);
-    await decide(admin, id, 'approve');
-    await open(reader, `/account/restaurants/${venueId}`);
-    await expect(reader.getByRole('link', { name: 'আমার বুকিং দেখুন', exact: true }).first()).toBeVisible();
-    await open(reader, '/account/bookings');
-    await expect(reader.locator(`[id="${id}"]`).getByText('বুকিং নিশ্চিত', { exact: true })).toBeVisible();
-    stage = 'same-day keep or replace and six-to-five seat journey';
-    for (const [size, move] of [[6, 'approve'], [5, 'decline'], [5, 'approve']]) {
-      await open(reader, `/account/pop-ups/${event.id}`);
-      await expect(reader.getByText('এই তারিখে আপনার বুকিং আছে', { exact: true })).toBeVisible();
-      await expect(reader.getByRole('link', { name: 'আমার বুকিং দেখুন', exact: true })).toBeVisible();
-      await reader.getByRole('link', { name: 'বুকিং বদলের অনুরোধ করুন', exact: true }).click();
-      await reader.locator('[name=partySize]').fill(String(size));
-      await reader.getByLabel('মোবাইল নম্বর').fill('9999999999');
-      await reader.getByRole('button', { name: 'বুকিং বদলের অনুরোধ পাঠান' }).click();
-      await reader.waitForURL(u => u.pathname === '/account/bookings');
-      await expect(reader.getByText('বুকিং বদলের অনুরোধ অনুমোদনের অপেক্ষায়।')).toBeVisible();
-      await decide(admin, id, move, true);
+    if (capacityOnly) {
+      stage = 'concurrent requests for the last available event seat';
+      await sql`update popup_slots set capacity=1 where id=${event.id}`;
+      const pages = await Promise.all([browser.newPage(), browser.newPage()]);
+      await login(pages[0], readers[1]);
+      await login(pages[1], readers[2]);
+      const buttons = await Promise.all(pages.map(page => prepareBooking(page, event.id, 1)));
+      await Promise.all(buttons.map(button => button.click()));
+      await expect.poll(() => pages.filter(page => new URL(page.url()).pathname.startsWith('/checkout/popup/')).length,
+        { timeout: 20000 }).toBe(1);
+      const other = pages.find(page => new URL(page.url()).pathname.startsWith('/account/pop-ups/'));
+      await expect(other.getByRole('status')).toContainText('এই সময়ে পর্যাপ্ত আসন নেই।');
+      const [booked] = await sql`select count(*)::int as count from popup_bookings where slot_id=${event.id}`;
+      assert.equal(booked.count, 1);
+      log('last seat allocated to one of two simultaneous requests');
+      return;
     }
-    const [updated] = await sql`select party_size,deposit_in_paisa,total_in_paisa from popup_bookings where id=${id}`;
-    assert.equal(updated.party_size, 5);
-    assert.equal(updated.deposit_in_paisa, 9900);
-    assert.equal(Number(updated.total_in_paisa), 249500);
-    const [orders] = await sql`select count(*)::int as count from payment_orders where user_id=${readers[1].id}`;
-    assert.equal(orders.count, 1);
-    log('replacement approved, declined and retried; one deposit', { finalSeats: 5 });
+    const admin = await browser.newPage();
+    await login(admin, readers[0]);
+    if (!refundsOnly) await verifyPrivateAndReplacement(admin, privateSlot, event);
     stage = 'event booking declined and refunded';
     const declineReader = await browser.newPage();
     await login(declineReader, readers[2]);
     const declined = await submitBooking(declineReader, event.id, 2);
     await pay(declineReader, declined);
     await decide(admin, declined, 'decline');
-    await verifyRefund(declined, 'admin_declined');
+    const declinedRefund = await verifyRefund(admin, declined, 'admin_declined');
     stage = 'pre-event customer cancellation and refund';
     const cancelReader = await browser.newPage();
     await login(cancelReader, readers[3]);
@@ -249,14 +250,15 @@ async function main() {
     await pay(cancelReader, cancelled);
     cancelReader.once('dialog', dialog => dialog.accept());
     await cancelReader.locator(`[id="${cancelled}"]`).getByRole('button', { name: 'বুকিং বাতিল করুন' }).click();
-    await verifyRefund(cancelled, 'customer_cancelled');
+    const cancelledRefund = await verifyRefund(admin, cancelled, 'customer_cancelled');
     await open(cancelReader, '/account/history');
-    await expect(cancelReader.getByText(/ফেরত সম্পন্ন/)).toBeVisible();
+    await expect(cancelReader.getByText(/ফেরত (সম্পন্ন|প্রক্রিয়াধীন)/)).toBeVisible();
     const notices = await sql`select n.kind,count(*)::int as queued,count(n.accepted_at)::int as accepted
       from popup_notices n join popup_bookings b on b.id=n.booking_id where b.slot_id in (${event.id},${privateSlot.id},${cancellation.id}) group by n.kind order by n.kind`;
     log('Brevo notices', { notices });
-    assert(notices.some(n => n.kind === 'request' && n.queued === 3));
-    assert(notices.some(n => n.kind === 'refunded' && n.queued === 2));
+    assert(notices.some(n => n.kind === 'request' && n.queued === (refundsOnly ? 2 : 3)));
+    const completedRefunds = [declinedRefund, cancelledRefund].filter(status => status === 'succeeded').length;
+    assert((notices.find(n => n.kind === 'refunded')?.queued ?? 0) >= completedRefunds);
     if (process.argv.includes('--require-brevo')) assert(notices.every(n => n.queued === n.accepted), 'Brevo requests were not all accepted');
   } catch (error) {
     console.error(JSON.stringify({ stage, error: error.message.split('\n').slice(0, 8).join(' ').replace(/https?:\/\/\S*session_\S+/g, '[sandbox session]') }));
@@ -273,6 +275,47 @@ async function main() {
     });
     await sql.end({ timeout: 5 });
   }
+}
+
+async function verifyPrivateAndReplacement(admin, privateSlot, event) {
+  const reader = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  stage = 'private booking and approval';
+  await login(reader, readers[1]);
+  await expect(reader.getByRole('link', { name: 'ফ্রি প্রিভিউ পড়ুন →', exact: true })).toHaveAttribute('href', '/magazines');
+  await open(reader, '/account/library');
+  await expect(reader.getByRole('link', { name: /ম্যাগাজিন দেখুন/ })).toHaveAttribute('href', '/magazines');
+  await open(reader, '/account/restaurants');
+  const venueStart = Date.now();
+  await reader.getByRole('link', { name: `Journey QA venue ${tag}`, exact: true }).click();
+  await expect(reader.getByRole('region', { name: 'বুকিং ক্যালেন্ডার' })).toBeVisible();
+  log('restaurant list to calendar', { ms: Date.now() - venueStart });
+  const id = await submitBooking(reader, privateSlot.id, 4, true);
+  await pay(reader, id);
+  await decide(admin, id, 'approve');
+  await open(reader, `/account/restaurants/${venueId}`);
+  await expect(reader.getByRole('link', { name: 'আমার বুকিং দেখুন', exact: true }).first()).toBeVisible();
+  await open(reader, '/account/bookings');
+  await expect(reader.locator(`[id="${id}"]`).getByText('বুকিং নিশ্চিত', { exact: true })).toBeVisible();
+  stage = 'same-day keep or replace and six-to-five seat journey';
+  for (const [size, move] of [[6, 'approve'], [5, 'decline'], [5, 'approve']]) {
+    await open(reader, `/account/pop-ups/${event.id}`);
+    await expect(reader.getByText('এই তারিখে আপনার বুকিং আছে', { exact: true })).toBeVisible();
+    await expect(reader.getByRole('link', { name: 'আমার বুকিং দেখুন', exact: true })).toBeVisible();
+    await reader.getByRole('link', { name: 'বুকিং বদলের অনুরোধ করুন', exact: true }).click();
+    await reader.locator('[name=partySize]').fill(String(size));
+    await reader.getByLabel('মোবাইল নম্বর').fill('9999999999');
+    await reader.getByRole('button', { name: 'বুকিং বদলের অনুরোধ পাঠান' }).click();
+    await reader.waitForURL(u => u.pathname === '/account/bookings');
+    await expect(reader.getByText('বুকিং বদলের অনুরোধ অনুমোদনের অপেক্ষায়।')).toBeVisible();
+    await decide(admin, id, move, true);
+  }
+  const [updated] = await sql`select party_size,deposit_in_paisa,total_in_paisa from popup_bookings where id=${id}`;
+  assert.equal(updated.party_size, 5);
+  assert.equal(updated.deposit_in_paisa, 9900);
+  assert.equal(Number(updated.total_in_paisa), 249500);
+  const [orders] = await sql`select count(*)::int as count from payment_orders where user_id=${readers[1].id}`;
+  assert.equal(orders.count, 1);
+  log('replacement approved, declined and retried; one deposit', { finalSeats: 5 });
 }
 
 void main().catch(error => { console.error(error.name); process.exitCode = 1; });

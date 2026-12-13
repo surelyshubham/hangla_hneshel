@@ -17,6 +17,7 @@ test("popup approvals, fee-aware refunds and Brevo dispatch are idempotent", {
   const { authUser } = await import("../src/db/auth-schema");
   const { users, restaurants, popupSlots, popupBookings, paymentOrders, popupNotices, popupRefunds } = await import("../src/db/schema");
   const { settlePopupOrder } = await import("../src/lib/popup-payments");
+  const { availablePopupCapacity } = await import("../src/lib/popup-data");
   const { reviewPopupBooking, cancelReaderPopup } = await import("../src/lib/popup-review");
   const { processPopupNotifications } = await import("../src/lib/popup-refunds");
   assert(db);
@@ -26,6 +27,7 @@ test("popup approvals, fee-aware refunds and Brevo dispatch are idempotent", {
   const venue = randomUUID();
   const slot = randomUUID();
   const fixtures = ["decline", "cancel"].map(mode => ({ mode, booking: randomUUID(), order: randomUUID() }));
+  const late = { booking: randomUUID(), order: randomUUID() };
   const providerRefunds = new Map<string, number>();
   const acceptedSubjects: string[] = [];
   const realFetch = globalThis.fetch;
@@ -52,8 +54,8 @@ test("popup approvals, fee-aware refunds and Brevo dispatch are idempotent", {
     await db.insert(authUser).values({ id: buyer, name: "QA reader", email: `${buyer}@example.invalid`, emailVerified: true });
     await db.insert(users).values({ id: reviewer, displayName: "QA admin", email: `${reviewer}@example.invalid`, role: "administrator" });
     await db.insert(restaurants).values({ id: venue, name: "QA venue", city: "Kolkata", address: "QA", maxGuests: 20, priceInPaisa: 30000, active: true });
-    await db.insert(popupSlots).values({ id: slot, restaurantId: venue, kind: "event", title: "QA event", capacity: 10,
-      ticketPriceInPaisa: 30000, startsAt: new Date(Date.now() + 86400000), endsAt: new Date(Date.now() + 90000000), active: true });
+    const [scheduled] = await db.insert(popupSlots).values({ id: slot, restaurantId: venue, kind: "event", title: "QA event", capacity: 2,
+      ticketPriceInPaisa: 30000, startsAt: new Date(Date.now() + 86400000), endsAt: new Date(Date.now() + 90000000), active: true }).returning();
 
     for (const fixture of fixtures) {
       await db.insert(paymentOrders).values({ id: fixture.order, userId: buyer, kind: "popup", title: "QA deposit", amountPaisa: 10100 });
@@ -63,6 +65,7 @@ test("popup approvals, fee-aware refunds and Brevo dispatch are idempotent", {
       assert.deepEqual(await Promise.all([settlePopupOrder(fixture.order, "paid"), settlePopupOrder(fixture.order, "paid")]), [fixture.booking, fixture.booking]);
       const [pending] = await db.select().from(popupBookings).where(eq(popupBookings.id, fixture.booking));
       assert.equal(pending.status, "pending_approval");
+      assert.equal(await db.transaction(tx => availablePopupCapacity(tx, scheduled, new Date())), 0);
 
       if (fixture.mode === "decline") {
         assert.equal(await reviewPopupBooking(fixture.booking, reviewer, false, "QA decline"), true);
@@ -73,6 +76,7 @@ test("popup approvals, fee-aware refunds and Brevo dispatch are idempotent", {
         assert.equal(await cancelReaderPopup(fixture.booking, buyer), true);
         assert.equal(await cancelReaderPopup(fixture.booking, buyer), false);
       }
+      assert.equal(await db.transaction(tx => availablePopupCapacity(tx, scheduled, new Date())), 2);
 
       await Promise.all([processPopupNotifications(fixture.booking), processPopupNotifications(fixture.booking)]);
       const refunds = await db.select().from(popupRefunds).where(eq(popupRefunds.bookingId, fixture.booking));
@@ -86,9 +90,26 @@ test("popup approvals, fee-aware refunds and Brevo dispatch are idempotent", {
     }
     assert.deepEqual([...providerRefunds.values()], [101, 99]);
     assert.equal(acceptedSubjects.length, 6);
+
+    const startsAt = new Date();
+    await db.update(popupSlots).set({ startsAt }).where(eq(popupSlots.id, slot));
+    await db.insert(paymentOrders).values({ id: late.order, userId: buyer, kind: "popup", title: "QA late deposit", amountPaisa: 10100 });
+    await db.insert(popupBookings).values({ id: late.booking, slotId: slot, userId: buyer, paymentOrderId: late.order,
+      totalInPaisa: 60000, status: "awaiting_deposit", holdUntil: startsAt, phone: "9999999999",
+      partySize: 2, depositInPaisa: 9900, gatewayFeeInPaisa: 200, approvalRequired: true });
+    assert.equal(await cancelReaderPopup(late.booking, buyer), false);
+    assert.equal(await settlePopupOrder(late.order, "paid"), late.booking);
+    await processPopupNotifications(late.booking);
+    const [expired] = await db.select().from(popupBookings).where(eq(popupBookings.id, late.booking));
+    assert.equal(expired.status, "expired");
+    const refunds = await db.select().from(popupRefunds).where(eq(popupRefunds.bookingId, late.booking));
+    assert.equal(refunds.length, 1);
+    assert.equal(refunds[0].reason, "late_payment");
+    assert.equal(refunds[0].amountPaisa, 10100);
+    assert.equal(refunds[0].status, "succeeded");
   } finally {
     globalThis.fetch = realFetch;
-    for (const fixture of fixtures) {
+    for (const fixture of [...fixtures, late]) {
       await db.delete(popupNotices).where(eq(popupNotices.bookingId, fixture.booking));
       await db.delete(popupRefunds).where(eq(popupRefunds.bookingId, fixture.booking));
       await db.delete(popupBookings).where(eq(popupBookings.id, fixture.booking));
