@@ -123,6 +123,12 @@
 .checkout-policies p {
   margin: 0 0 8px;
 }
+.purchase-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
 .loading-shell { padding-block: 2rem; }
 .route-recovery { max-width: 42rem; min-height: 6rem; color: var(--ink); }
 .route-recovery p { margin: .75rem 0; }

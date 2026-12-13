@@ -4,7 +4,7 @@ import Link from "@/app/components/pending-link";
 import PublicHeader from "@/app/components/public-header";
 import SupportLinks from "@/app/components/support-links";
 import { getRequestSession } from "@/lib/authorization";
-import { productCheckoutAccess } from "@/lib/cashfree";
+import { productCheckoutAccess, sandboxCheckoutTesters } from "@/lib/cashfree";
 import { getDatabase } from "@/lib/database";
 import { popupBookings,popupSlots,subscriptionPlans } from "@/db/schema";
 import { popupBookingNotice, popupDepositsConfigured } from "@/lib/popup-data";
@@ -16,10 +16,14 @@ import CheckoutForm from "./checkout-form";
 export const dynamic="force-dynamic";
 export default async function Checkout({params}:{params:Promise<{kind:string;id:string}>}){
   const {kind,id}=await params;if((kind!=="issue"&&kind!=="plan"&&kind!=="popup")||!isPopupId(id))notFound();
-  const session=await getRequestSession();if(!session)redirect(`/login?next=${encodeURIComponent(`/checkout/${kind}/${id}`)}`);
-  const db=getDatabase();let title:string,price:number;
+  const session = await getRequestSession();
+  const next = encodeURIComponent(`/checkout/${kind}/${id}`);
+  const loginHref = `/login?next=${next}`;
+  const registerHref = `/register?next=${next}`;
+  if (!session && kind !== "issue") redirect(loginHref);
   if (kind === "popup") {
-    const [item] = await db.select({
+    if (!session) redirect(loginHref);
+    const [item] = await getDatabase().select({
       title: popupSlots.title, amount: popupBookings.depositInPaisa, total: popupBookings.totalInPaisa,
       status: popupBookings.status, phone: popupBookings.phone, expires: popupBookings.holdUntil,
       approval: popupBookings.approvalRequired, fee: popupBookings.gatewayFeeInPaisa,
@@ -47,24 +51,45 @@ export default async function Checkout({params}:{params:Promise<{kind:string;id:
       </>
     );
   }
-  if(kind==="issue"){const item=await publishedIssue(id);if(!item||!issueCanBePurchased(item))notFound();title=item.title;price=item.priceInPaisa;}
-  else{const [item]=await db.select().from(subscriptionPlans).where(and(eq(subscriptionPlans.id,id),eq(subscriptionPlans.active,true))).limit(1);if(!item)notFound();title=item.title;price=item.priceInPaisa;}
-  const access = productCheckoutAccess(kind, session.user);
+  let title: string, price: number;
+  if (kind === "issue") {
+    const item = await publishedIssue(id);
+    if (!item || !issueCanBePurchased(item)) notFound();
+    title = item.title;
+    price = item.priceInPaisa;
+  } else {
+    const [item] = await getDatabase().select().from(subscriptionPlans)
+      .where(and(eq(subscriptionPlans.id, id), eq(subscriptionPlans.active, true))).limit(1);
+    if (!item) notFound();
+    title = item.title;
+    price = item.priceInPaisa;
+  }
+  const access = productCheckoutAccess(kind, session?.user);
+  const sandbox = process.env.CASHFREE_ENV === "sandbox";
   return (
     <>
       <PublicHeader />
       <main className="shell section">
         <Link href="/magazines" className="text-link">← ম্যাগাজিনে ফিরুন</Link>
-        <h1>অর্ডার নিশ্চিত করুন</h1>
+        <h1>{kind === "issue" ? "সংখ্যা কিনুন" : "অর্ডার নিশ্চিত করুন"}</h1>
         <p>{title} · {new Intl.NumberFormat("bn-IN", { style: "currency", currency: "INR" }).format(price / 100)}</p>
+        {kind === "issue" && <Link href={`/reader/${id}`} className="text-link">প্রিভিউ পড়ুন →</Link>}
         <div className="checkout-policies">
           <p>পেমেন্ট নিশ্চিত হলে আপনার অ্যাকাউন্টে পড়ার সুযোগ চালু হবে।</p>
-          {access === "ready" && process.env.CASHFREE_ENV === "sandbox" && <p>এটি পরীক্ষামূলক পেমেন্ট। Cashfree-এর টেস্ট কার্ড ব্যবহার করুন।</p>}
+          {sandbox && access === "ready" && <p>এটি পরীক্ষামূলক পেমেন্ট। Cashfree-এর টেস্ট কার্ড ব্যবহার করুন।</p>}
+          {sandbox && access === "sign-in" && sandboxCheckoutTesters().length > 0 && <p>{productCheckoutMessage.restricted}</p>}
           <SupportLinks label="ক্রয়ের শর্ত ও সহায়তা" />
         </div>
-        {access === "ready"
-          ? <CheckoutForm kind={kind} id={id} />
-          : <p>{access === "sign-in" ? "কিনতে লগইন করুন।" : productCheckoutMessage[access]}</p>}
+        {access === "ready" && <CheckoutForm kind={kind} id={id} />}
+        {access === "sign-in" && <>
+          <p>সংখ্যাটি আপনার সংগ্রহে রাখতে লগইন করুন বা একটি পাঠক অ্যাকাউন্ট তৈরি করুন।</p>
+          <div className="purchase-actions">
+            <Link className="btn dark" href={loginHref}>লগইন করে এগিয়ে যান</Link>
+            <Link className="btn light" href={registerHref}>অ্যাকাউন্ট তৈরি করুন</Link>
+          </div>
+        </>}
+        {access !== "ready" && access !== "sign-in" && <p>{productCheckoutMessage[access]}</p>}
+        {kind === "issue" && access === "verify" && <Link className="text-link" href={`${registerHref}#verify-email`}>যাচাই লিংক আবার পাঠান →</Link>}
       </main>
     </>
   );

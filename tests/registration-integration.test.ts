@@ -7,12 +7,17 @@ test("registration verifies email before allowing a customer session",{skip:proc
   globalThis.fetch=async (_input,init)=>{const payload=JSON.parse(String(init?.body));verificationUrl=String(payload.textContent).match(/https?:\/\/\S+/)?.[0]??"";return new Response(JSON.stringify({messageId:"test"}),{status:201,headers:{"content-type":"application/json"}});};
   const {createAuth}=await import("../src/lib/auth"),{db}=await import("../src/db"),{authUser}=await import("../src/db/auth-schema"),{eq}=await import("drizzle-orm");assert.ok(db);
   const auth=createAuth(),email=`registration-${randomUUID()}@example.invalid`,password="temporary-test-password-123";
+  const checkout = `/checkout/issue/${randomUUID()}`;
+  const callbackURL = `/login?next=${encodeURIComponent(checkout)}`;
   try{
-    await auth.api.signUpEmail({body:{name:"Test customer",email,password,callbackURL:"/account"}});
+    await auth.api.signUpEmail({body:{name:"Test customer",email,password,callbackURL}});
     const [created]=await db.select().from(authUser).where(eq(authUser.email,email));assert.ok(created);assert.equal(created.emailVerified,false);
     await assert.rejects(()=>auth.api.signInEmail({body:{email,password}}));
     assert.ok(verificationUrl);const token=new URL(verificationUrl).searchParams.get("token");assert.ok(token);
-    await auth.api.verifyEmail({query:{token}});
+    assert.equal(new URL(verificationUrl).searchParams.get("callbackURL"), callbackURL);
+    const verification = await auth.api.verifyEmail({ query: { token, callbackURL }, asResponse: true });
+    assert.equal(verification.status, 302);
+    assert.equal(verification.headers.get("location"), callbackURL);
     const session=await auth.api.signInEmail({body:{email,password}});assert.ok(session.token);
   }finally{globalThis.fetch=original;await db.delete(authUser).where(eq(authUser.email,email));}
 });
