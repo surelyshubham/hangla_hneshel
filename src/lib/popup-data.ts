@@ -1,7 +1,7 @@
 import "server-only";
 import { and, asc, eq, gt, isNotNull, ne, or, sql } from "drizzle-orm";
 import { popupBookings, popupReplacements, popupSlots, restaurants } from "@/db/schema";
-import { cashfreeConfigured, cashfreeCredentialsConfigured } from "@/lib/cashfree";
+import { cashfreeConfigured, cashfreeCredentialsConfigured, cashfreeTesterAllowed, sandboxCheckoutTesters } from "@/lib/cashfree";
 import { getDatabase } from "@/lib/database";
 
 export function popupDepositProviderConfigured() {
@@ -12,13 +12,19 @@ export function popupDepositProviderConfigured() {
 export function popupDepositsConfigured(email: string) {
   if (!popupDepositProviderConfigured()) return false;
   if (process.env.CASHFREE_ENV !== "sandbox") return true;
-  const testers = (process.env.POPUP_SANDBOX_TEST_EMAILS ?? "").toLowerCase()
-    .split(",").map(value => value.trim()).filter(Boolean);
-  return testers.length ? testers.includes(email.trim().toLowerCase()) : cashfreeConfigured();
+  return sandboxCheckoutTesters().length ? cashfreeTesterAllowed(email) : cashfreeConfigured();
 }
 
 export function popupApprovalEnabled() {
   return process.env.CASHFREE_ENV === "sandbox" && process.env.ENABLE_POPUP_APPROVAL === "true";
+}
+
+export function popupBookingNotice(reader: { email: string; emailVerified: boolean }) {
+  if (!reader.emailVerified) return "বুকিং করতে আপনার ইমেল যাচাই করুন।";
+  if (!popupApprovalEnabled() || popupDepositsConfigured(reader.email)) return null;
+  return popupDepositProviderConfigured() && sandboxCheckoutTesters().length
+    ? "পরীক্ষামূলক বুকিং শুধু অনুমোদিত অ্যাকাউন্টের জন্য। অনুমোদিত ইমেল দিয়ে লগইন করুন।"
+    : "অনলাইন বুকিং এখন বন্ধ আছে।";
 }
 
 export type PopupTransaction = Parameters<Parameters<ReturnType<typeof getDatabase>["transaction"]>[0]>[0];

@@ -6,18 +6,21 @@ import { requireReader } from "@/lib/authorization";
 import { getDatabase } from "@/lib/database";
 import { restaurantDirectoryFields } from "@/lib/popup-restaurants";
 import { formatRestaurantRate } from "@/lib/popup-rules";
+import { popupBookingNotice } from "@/lib/popup-data";
 
 const number = new Intl.NumberFormat("bn-IN");
 
 export default async function RestaurantDirectory() {
-  await requireReader();
+  const reader = await requireReader();
+  const bookingNotice = popupBookingNotice(reader);
   const venues = await getDatabase().select(restaurantDirectoryFields).from(restaurants)
     .where(eq(restaurants.active, true)).orderBy(asc(restaurants.city), asc(restaurants.name));
 
   return (
     <>
       <h2 className="account-title">পপ-আপের রেস্তোরাঁ</h2>
-      <p className="muted">রেস্তোরাঁ বেছে ক্যালেন্ডার থেকে ব্যক্তিগত অনুষ্ঠানের সময় বুক করুন।</p>
+      <p className="muted">রেস্তোরাঁ বেছে ব্যক্তিগত অনুষ্ঠানের সময়সূচি দেখুন।</p>
+      {bookingNotice && <p className="notice">{bookingNotice}</p>}
       <Link className="text-link" href="/account/pop-ups">হ্যাংলা হেঁশেলের নির্ধারিত অনুষ্ঠান দেখুন →</Link>
       {venues.length ? (
         <div className="popup-grid">

@@ -6,3 +6,6 @@ export function validPageNumber(value: string, total: number) { return /^[1-9][0
 export function canReadPage(issue:{status:string; magazineStatus:string; isPremium:boolean; previewPageCount:number; pageCount:number}, page:number, hasVerifiedAccess=false) {
   return issue.status === "published" && issue.magazineStatus === "published" && Number.isInteger(page) && page >= 1 && page <= issue.pageCount && (!issue.isPremium || page <= issue.previewPageCount || hasVerifiedAccess);
 }
+export function issueCanBePurchased(issue: { isPremium: boolean; priceInPaisa: number; pageCount: number; previewPageCount: number }) {
+  return issue.isPremium && issue.priceInPaisa > 0 && issue.pageCount > issue.previewPageCount;
+}

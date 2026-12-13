@@ -6,8 +6,15 @@ import { cache } from "react";
 import { auth } from "@/lib/auth";
 import { getDatabase } from "@/lib/database";
 import { users } from "@/db/schema";
+import { productCheckoutAccess, productCheckoutConfigured } from "@/lib/cashfree";
 
-const getRequestSession = cache(async () => auth.api.getSession({ headers: await headers() }));
+export const getRequestSession = cache(async () => auth.api.getSession({ headers: await headers() }));
+
+export async function getProductCheckoutAccess(kind: "issue" | "plan") {
+  return productCheckoutConfigured(kind)
+    ? productCheckoutAccess(kind, (await getRequestSession())?.user)
+    : "closed";
+}
 
 export async function requireReader() {
   const session = await getRequestSession();

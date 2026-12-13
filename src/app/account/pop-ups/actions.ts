@@ -7,7 +7,7 @@ import { redirect } from "next/navigation";
 import { popupBookings, popupReplacements, popupSlots, restaurants } from "@/db/schema";
 import { requireReader } from "@/lib/authorization";
 import { getDatabase } from "@/lib/database";
-import { availablePopupCapacity, bookingConsumesCapacity, lockPopupReader, popupApprovalEnabled, popupDepositsConfigured } from "@/lib/popup-data";
+import { availablePopupCapacity, bookingConsumesCapacity, lockPopupReader, popupApprovalEnabled, popupBookingNotice, popupDepositsConfigured } from "@/lib/popup-data";
 import { bookingDateInIndia, bookingDepositPaisa, isPopupId, normalizePopupPhone, popupPrice } from "@/lib/popup-rules";
 import { dispatchPopupNotices, queuePopupNotice } from "@/lib/popup-notices";
 import { cancelReaderPopup } from "@/lib/popup-review";
@@ -29,7 +29,8 @@ export async function reservePopup(_previous: { message: string }, form: FormDat
   const replacementId = input("replace");
   const approvalRequired = popupApprovalEnabled();
   const depositsEnabled = popupDepositsConfigured(reader.email);
-  if (approvalRequired && !replacementId && !depositsEnabled) return { message: "অনলাইন বুকিং এখন চালু নেই। পরে চেষ্টা করুন।" };
+  const bookingNotice = popupBookingNotice(reader);
+  if (!replacementId && bookingNotice) return { message: bookingNotice };
   if (approvalRequired && !replacementId && input("acceptTerms") !== "on") return { message: "বুকিং ও ফেরতের শর্তে সম্মতি দিন।" };
   if (!isPopupId(slotId) || !phone || !Number.isInteger(partySize) || partySize < 1 ||
       partySize > 10000 || purpose.length > 140 || requirements.length > 1500 ||

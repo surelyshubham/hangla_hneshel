@@ -7,6 +7,31 @@ export class CashfreeRequestError extends Error {
 }
 export function cashfreeCredentialsConfigured(){return Boolean(process.env.CASHFREE_APP_ID&&process.env.CASHFREE_SECRET_KEY) && ["sandbox","production"].includes(process.env.CASHFREE_ENV??"") && Boolean(process.env.BETTER_AUTH_URL);}
 export function cashfreeConfigured(){return process.env.ENABLE_CASHFREE_CHECKOUT==="true" && cashfreeCredentialsConfigured();}
+
+export function sandboxCheckoutTesters() {
+  if (process.env.CASHFREE_ENV !== "sandbox") return [];
+  return (process.env.POPUP_SANDBOX_TEST_EMAILS ?? "").toLowerCase()
+    .split(",").map(email => email.trim()).filter(Boolean);
+}
+
+export function cashfreeTesterAllowed(email: string) {
+  const testers = sandboxCheckoutTesters();
+  return testers.length === 0 || testers.includes(email.trim().toLowerCase());
+}
+
+export function productCheckoutConfigured(kind: "issue" | "plan") {
+  return cashfreeConfigured() && (kind === "issue" || process.env.ENABLE_CASHFREE_SUBSCRIPTIONS !== "false");
+}
+
+export type ProductCheckoutAccess = "ready" | "sign-in" | "restricted" | "verify" | "closed";
+
+export function productCheckoutAccess(kind: "issue" | "plan", reader?: { email: string; emailVerified: boolean }): ProductCheckoutAccess {
+  if (!productCheckoutConfigured(kind)) return "closed";
+  if (!reader) return "sign-in";
+  if (!cashfreeTesterAllowed(reader.email)) return "restricted";
+  return reader.emailVerified ? "ready" : "verify";
+}
+
 export async function cashfreeRequest(path:string,init:RequestInit={}){
   if(!cashfreeCredentialsConfigured())throw new Error("Cashfree is not configured");
   const base=process.env.CASHFREE_ENV==="production"?"https://api.cashfree.com/pg":"https://sandbox.cashfree.com/pg";

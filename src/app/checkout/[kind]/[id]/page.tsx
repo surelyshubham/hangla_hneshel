@@ -1,20 +1,22 @@
 import { and,eq } from "drizzle-orm";
-import { headers } from "next/headers";
 import { notFound,redirect } from "next/navigation";
 import Link from "@/app/components/pending-link";
 import PublicHeader from "@/app/components/public-header";
 import SupportLinks from "@/app/components/support-links";
-import { auth } from "@/lib/auth";
-import { cashfreeConfigured } from "@/lib/cashfree";
+import { getRequestSession } from "@/lib/authorization";
+import { productCheckoutAccess } from "@/lib/cashfree";
 import { getDatabase } from "@/lib/database";
-import { issues,magazines,popupBookings,popupSlots,subscriptionPlans } from "@/db/schema";
-import { popupDepositsConfigured } from "@/lib/popup-data";
+import { popupBookings,popupSlots,subscriptionPlans } from "@/db/schema";
+import { popupBookingNotice, popupDepositsConfigured } from "@/lib/popup-data";
 import { formatPopupAmount, formatPopupDate, isPopupId } from "@/lib/popup-rules";
+import { publishedIssue } from "@/lib/issue-queries";
+import { issueCanBePurchased } from "@/lib/reader-rules";
+import { productCheckoutMessage } from "@/lib/payment-rules";
 import CheckoutForm from "./checkout-form";
 export const dynamic="force-dynamic";
 export default async function Checkout({params}:{params:Promise<{kind:string;id:string}>}){
-  const {kind,id}=await params;if(!["issue","plan","popup"].includes(kind)||!isPopupId(id))notFound();
-  const session=await auth.api.getSession({headers:await headers()});if(!session)redirect(`/login?next=${encodeURIComponent(`/checkout/${kind}/${id}`)}`);
+  const {kind,id}=await params;if((kind!=="issue"&&kind!=="plan"&&kind!=="popup")||!isPopupId(id))notFound();
+  const session=await getRequestSession();if(!session)redirect(`/login?next=${encodeURIComponent(`/checkout/${kind}/${id}`)}`);
   const db=getDatabase();let title:string,price:number;
   if (kind === "popup") {
     const [item] = await db.select({
@@ -39,14 +41,15 @@ export default async function Checkout({params}:{params:Promise<{kind:string;id:
           {process.env.CASHFREE_ENV === "sandbox" && <p>এটি পরীক্ষামূলক পেমেন্ট।</p>}
           {popupDepositsConfigured(session.user.email) && session.user.emailVerified
             ? <CheckoutForm kind={kind} id={id} phone={item.phone} />
-            : <p>এখন অনলাইন অগ্রিম দেওয়া যাচ্ছে না।</p>}
+            : <p>{popupBookingNotice(session.user) ?? "এখন অনলাইন অগ্রিম দেওয়া যাচ্ছে না।"}</p>}
           <Link className="text-link" href="/contact">সহায়তার জন্য যোগাযোগ</Link>
         </main>
       </>
     );
   }
-  if(kind==="issue"){const [item]=await db.select({title:issues.title,price:issues.priceInPaisa}).from(issues).innerJoin(magazines,eq(issues.magazineId,magazines.id)).where(and(eq(issues.id,id),eq(issues.status,"published"),eq(magazines.status,"published"),eq(issues.isPremium,true))).limit(1);if(!item||item.price<1)notFound();title=item.title;price=item.price;}
+  if(kind==="issue"){const item=await publishedIssue(id);if(!item||!issueCanBePurchased(item))notFound();title=item.title;price=item.priceInPaisa;}
   else{const [item]=await db.select().from(subscriptionPlans).where(and(eq(subscriptionPlans.id,id),eq(subscriptionPlans.active,true))).limit(1);if(!item)notFound();title=item.title;price=item.priceInPaisa;}
+  const access = productCheckoutAccess(kind, session.user);
   return (
     <>
       <PublicHeader />
@@ -56,11 +59,12 @@ export default async function Checkout({params}:{params:Promise<{kind:string;id:
         <p>{title} · {new Intl.NumberFormat("bn-IN", { style: "currency", currency: "INR" }).format(price / 100)}</p>
         <div className="checkout-policies">
           <p>পেমেন্ট নিশ্চিত হলে আপনার অ্যাকাউন্টে পড়ার সুযোগ চালু হবে।</p>
+          {access === "ready" && process.env.CASHFREE_ENV === "sandbox" && <p>এটি পরীক্ষামূলক পেমেন্ট। Cashfree-এর টেস্ট কার্ড ব্যবহার করুন।</p>}
           <SupportLinks label="ক্রয়ের শর্ত ও সহায়তা" />
         </div>
-        {cashfreeConfigured() && session.user.emailVerified
+        {access === "ready"
           ? <CheckoutForm kind={kind} id={id} />
-          : <p>পেমেন্ট সুবিধা এখনো চালু হয়নি।</p>}
+          : <p>{access === "sign-in" ? "কিনতে লগইন করুন।" : productCheckoutMessage[access]}</p>}
       </main>
     </>
   );

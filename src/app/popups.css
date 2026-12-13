@@ -168,3 +168,21 @@
 .popup-booking p {
   margin: 8px 0;
 }
+.booking-status { white-space: nowrap; font-size: .88rem; }
+.booking-status-awaiting_deposit, .booking-status-pending_approval { background: #fff0d5; color: #704b12; }
+.booking-status-cancelled, .booking-status-declined { background: #f7e7e3; color: #822c23; }
+.booking-status-expired { background: #efebe4; color: #5f584e; }
+.booking-cancelled-note { color: #822c23; }
+.booking-cancel-dialog {
+  width: min(29rem, calc(100% - 2rem));
+  padding: 1.5rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--paper);
+  color: var(--ink);
+}
+.booking-cancel-dialog::backdrop { background: #29251f80; }
+.booking-cancel-dialog h4 { margin: 0; font-size: 1.35rem; }
+.booking-cancel-dialog .popup-inline-links { margin-top: 1rem; }
+.booking-cancel-button { background: #822c23; color: white; border-color: #822c23; }
+.booking-cancel-dialog button:disabled { opacity: .65; cursor: wait; }

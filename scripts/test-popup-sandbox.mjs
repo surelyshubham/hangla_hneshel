@@ -248,8 +248,8 @@ async function main() {
     await login(cancelReader, readers[3]);
     const cancelled = await submitBooking(cancelReader, cancellation.id, 1);
     await pay(cancelReader, cancelled);
-    cancelReader.once('dialog', dialog => dialog.accept());
     await cancelReader.locator(`[id="${cancelled}"]`).getByRole('button', { name: 'বুকিং বাতিল করুন' }).click();
+    await cancelReader.getByRole('dialog', { name: 'বুকিং বাতিল করবেন?' }).getByRole('button', { name: 'বাতিল নিশ্চিত করুন' }).click();
     const cancelledRefund = await verifyRefund(admin, cancelled, 'customer_cancelled');
     await open(cancelReader, '/account/history');
     await expect(cancelReader.getByText(/ফেরত (সম্পন্ন|প্রক্রিয়াধীন)/)).toBeVisible();

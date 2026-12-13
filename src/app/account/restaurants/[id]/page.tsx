@@ -5,7 +5,7 @@ import Link from "@/app/components/pending-link";
 import { restaurants } from "@/db/schema";
 import { requireReader } from "@/lib/authorization";
 import { getDatabase } from "@/lib/database";
-import { readerPopupBookings, upcomingPopups } from "@/lib/popup-data";
+import { popupBookingNotice, readerPopupBookings, upcomingPopups } from "@/lib/popup-data";
 import { restaurantDirectoryFields } from "@/lib/popup-restaurants";
 import { bookingDateInIndia, formatPopupDate, formatRestaurantRate, isPopupId } from "@/lib/popup-rules";
 
@@ -18,8 +18,7 @@ export default async function RestaurantPage({ params, searchParams }: {
   params: Promise<{ id: string }>;
   searchParams: Promise<{ month?: string }>;
 }) {
-  const reader = await requireReader();
-  const [{ id }, { month: requestedMonth }] = await Promise.all([params, searchParams]);
+  const [{ id }, { month: requestedMonth }, reader] = await Promise.all([params, searchParams, requireReader()]);
   if (!isPopupId(id)) notFound();
   const [venues, slots, bookings] = await Promise.all([
     getDatabase().select(restaurantDirectoryFields).from(restaurants).where(and(eq(restaurants.id, id), eq(restaurants.active, true))).limit(1),
@@ -41,6 +40,7 @@ export default async function RestaurantPage({ params, searchParams }: {
   const monthSlots = slots.filter(item => dayKey(item.slot.startsAt).startsWith(month));
   const openDays = new Set(monthSlots.filter(item => item.used < item.slot.capacity).map(item => dayKey(item.slot.startsAt)));
   const nextOpen = slots.find(item => item.used < item.slot.capacity && dayKey(item.slot.startsAt).slice(0, 7) > month);
+  const bookingNotice = popupBookingNotice(reader);
 
   return (
     <>
@@ -59,6 +59,7 @@ export default async function RestaurantPage({ params, searchParams }: {
       {venue.mapsUrl && <a className="text-link" href={venue.mapsUrl} target="_blank" rel="noopener noreferrer">ম্যাপে ঠিকানা দেখুন ↗</a>}
 
       <section className="popup-calendar" aria-label="বুকিং ক্যালেন্ডার">
+        {bookingNotice && <p className="notice">{bookingNotice}</p>}
         <div className="popup-calendar-heading">
           {previous >= today ? <Link className="text-link" href={`${path}?month=${previous}`}>← আগের মাস</Link> : <span />}
           <h3>{monthName.format(first)}</h3>
@@ -86,7 +87,7 @@ export default async function RestaurantPage({ params, searchParams }: {
             {mine.has(item.slot.id)
               ? <Link className="btn light" href={`/account/bookings#${mine.get(item.slot.id)}`}>আমার বুকিং দেখুন</Link>
               : item.used < item.slot.capacity
-              ? <Link className="btn light" href={`/account/pop-ups/${item.slot.id}`}>বুক করুন</Link>
+              ? <Link className="btn light" href={`/account/pop-ups/${item.slot.id}`}>{bookingNotice ? "বিস্তারিত দেখুন" : "বুক করুন"}</Link>
               : <span className="muted">বুকিং পূর্ণ</span>}
           </li>;
         })}</ul> : <p>এই মাসে কোনো সময় প্রকাশ করা হয়নি।</p>}

@@ -36,7 +36,7 @@ export default async function BookingsPage() {
         const amountPaid = payment?.status === "paid" ? payment.amount : 0;
         const canCancel = popupApprovalEnabled() && slot.startsAt > now && ["awaiting_deposit", "pending_approval", "confirmed"].includes(status);
         return <article className="panel popup-booking" key={booking.id} id={booking.id}>
-          <div className="panel-head"><h3>{slot.title}</h3><span className="badge">{popupStatusLabel[status]}</span></div>
+          <div className="panel-head"><h3>{slot.title}</h3><span className={`badge booking-status booking-status-${status}`}>{popupStatusLabel[status]}</span></div>
           <p>{venueName} · {address}</p>
           <p>{formatPopupDate(slot.startsAt)} – {formatPopupDate(slot.endsAt)} (IST)</p>
           <p>{number.format(booking.partySize)} {slot.kind === "event" ? "আসন" : "অতিথি"} · মোট {formatPopupAmount(booking.totalInPaisa)}</p>
@@ -50,7 +50,9 @@ export default async function BookingsPage() {
           {status === "awaiting_deposit" && !expired && popupDepositsConfigured(reader.email) &&
             <Link className="btn dark" href={`/checkout/popup/${booking.id}`}>অগ্রিম দিন</Link>}
           {status === "awaiting_deposit" && booking.paymentOrderId && <p className="muted">{booking.approvalRequired ? "পেমেন্ট যাচাই হলে অনুরোধ অনুমোদনের জন্য পাঠানো হবে।" : "অগ্রিম যাচাই হলে এই পৃষ্ঠায় বুকিং নিশ্চিত দেখাবে।"}</p>}
-          {canCancel && <CancelBooking id={booking.id} refund={amountPaid ? formatPopupAmount(bookingRefundPaisa(amountPaid, booking.depositInPaisa, "customer")) : null} />}
+          {status === "cancelled" && !amountPaid && <p className="booking-cancelled-note">বুকিং বাতিল হয়েছে। কোনো টাকা ফেরতের প্রয়োজন নেই।</p>}
+          {status === "cancelled" && amountPaid > 0 && refund && <p className="booking-cancelled-note">বুকিং বাতিল হয়েছে। ফেরতের অবস্থা উপরে দেখুন।</p>}
+          {canCancel && <CancelBooking id={booking.id} title={slot.title} refund={amountPaid ? formatPopupAmount(bookingRefundPaisa(amountPaid, booking.depositInPaisa, "customer")) : null} />}
           {booking.purpose && <p>{booking.purpose}</p>}
           {booking.requirements && <p className="popup-description">{booking.requirements}</p>}
           <small>বুকিং নম্বর {booking.id}</small>

@@ -1,6 +1,6 @@
 import Link from "@/app/components/pending-link";
 import { requireReader } from "@/lib/authorization";
-import { popupApprovalEnabled, readerPopupBookings, upcomingPopups } from "@/lib/popup-data";
+import { popupApprovalEnabled, popupBookingNotice, readerPopupBookings, upcomingPopups } from "@/lib/popup-data";
 import { formatPopupAmount, formatPopupDate } from "@/lib/popup-rules";
 
 const number = new Intl.NumberFormat("bn-IN");
@@ -9,6 +9,7 @@ export default async function PopupEventsPage() {
   const reader = await requireReader();
   const [events, bookings] = await Promise.all([upcomingPopups({ kind: "event" }), readerPopupBookings(reader.id)]);
   const mine = new Map(bookings.map(row => [row.slot.id, row.booking.id]));
+  const bookingNotice = popupBookingNotice(reader);
   return (
     <>
       <h2 className="account-title">হ্যাংলা হেঁশেলের পপ-আপ</h2>
@@ -16,6 +17,7 @@ export default async function PopupEventsPage() {
         <Link className="text-link" href="/account/restaurants">ব্যক্তিগত অনুষ্ঠানের রেস্তোরাঁ</Link>
         <Link className="text-link" href="/account/bookings">আমার বুকিং</Link>
       </div>
+      {bookingNotice && <p className="notice">{bookingNotice}</p>}
       {events.length ? <div className="popup-grid">{events.map(item => {
         const remaining = Math.max(0, item.slot.capacity - item.used);
         return <article className="popup-card" key={item.slot.id}>
@@ -30,7 +32,7 @@ export default async function PopupEventsPage() {
               {popupApprovalEnabled() && <Link className="text-link" href={`/account/pop-ups/${item.slot.id}`}>বুকিং বদলের বিকল্প</Link>}
             </div> : remaining > 0 ? <>
               <p>{number.format(remaining)}টি আসন খালি</p>
-              <Link className="btn light" href={`/account/pop-ups/${item.slot.id}`}>আসন বুক করুন</Link>
+              <Link className="btn light" href={`/account/pop-ups/${item.slot.id}`}>{bookingNotice ? "বিস্তারিত দেখুন" : "আসন বুক করুন"}</Link>
             </> : <p className="muted">সব আসন বুক হয়েছে।</p>}
           </div>
         </article>;

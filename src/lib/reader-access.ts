@@ -1,12 +1,11 @@
 import "server-only";
 import { and,eq,gt,isNull,lte,or } from "drizzle-orm";
-import { headers } from "next/headers";
-import { auth } from "@/lib/auth";
+import { getRequestSession } from "@/lib/authorization";
 import { getDatabase } from "@/lib/database";
 import { issueEntitlements,subscriptions } from "@/db/schema";
 
 export async function hasReaderAccess(issueId:string):Promise<boolean> {
-  const session=await auth.api.getSession({headers:await headers()});
+  const session=await getRequestSession();
   if(!session) return false;
   const db=getDatabase(), now=new Date();
   const [owned,active]=await Promise.all([

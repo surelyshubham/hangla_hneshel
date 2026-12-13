@@ -1,16 +1,16 @@
 import { randomUUID } from "node:crypto";
-import { and,eq } from "drizzle-orm";
+import { and,eq,isNull } from "drizzle-orm";
 import { auth } from "@/lib/auth";
-import { cashfreeConfigured,cashfreeRequest } from "@/lib/cashfree";
+import { cashfreeConfigured,cashfreeRequest,cashfreeTesterAllowed,productCheckoutConfigured } from "@/lib/cashfree";
 import { getDatabase } from "@/lib/database";
-import { issueEntitlements,issues,magazines,paymentOrders,subscriptionPlans } from "@/db/schema";
-import { isNull } from "drizzle-orm";
+import { issueEntitlements,paymentOrders,subscriptionPlans } from "@/db/schema";
+import { publishedIssue } from "@/lib/issue-queries";
+import { issueCanBePurchased } from "@/lib/reader-rules";
 import { popupDepositProviderConfigured, popupDepositsConfigured } from "@/lib/popup-data";
 import { preparePopupPayment } from "@/lib/popup-payments";
 export const runtime="nodejs";
 export async function POST(request:Request){
-  const productCheckoutEnabled = cashfreeConfigured();
-  if (!productCheckoutEnabled && !popupDepositProviderConfigured()) return Response.json({error:"পেমেন্ট সুবিধা এখনো চালু হয়নি।"},{status:503});
+  if (!cashfreeConfigured() && !popupDepositProviderConfigured()) return Response.json({error:"পেমেন্ট সুবিধা এখনো চালু হয়নি।"},{status:503});
   const origin=request.headers.get("origin"),expected=new URL(process.env.BETTER_AUTH_URL!).origin;
   if(origin!==expected)return Response.json({error:"অনুরোধটি গ্রহণ করা যায়নি।"},{status:403});
   const session=await auth.api.getSession({headers:request.headers});if(!session||!session.user.emailVerified)return Response.json({error:"যাচাইকৃত অ্যাকাউন্টে লগইন করুন।"},{status:401});
@@ -47,9 +47,18 @@ export async function POST(request:Request){
       }
       return Response.json({ paymentSessionId: order.payment_session_id, mode: process.env.CASHFREE_ENV }, { headers: { "Cache-Control": "no-store" } });
     }
-    if (!productCheckoutEnabled) return Response.json({error:"পেমেন্ট সুবিধা এখনো চালু হয়নি।"},{status:503});
+    if (!productCheckoutConfigured(kind)) return Response.json({error:"এই পণ্যের পেমেন্ট সুবিধা এখনো চালু হয়নি।"},{status:503});
+    if (!cashfreeTesterAllowed(session.user.email)) return Response.json({error:"পরীক্ষামূলক কেনাকাটা শুধু অনুমোদিত অ্যাকাউন্টের জন্য।"},{status:403});
     const db=getDatabase();let title:string,amountPaisa:number,durationMonths:number|null=null;
-    if(kind==="issue"){const [item]=await db.select({title:issues.title,amount:issues.priceInPaisa}).from(issues).innerJoin(magazines,eq(issues.magazineId,magazines.id)).where(and(eq(issues.id,id),eq(issues.status,"published"),eq(magazines.status,"published"),eq(issues.isPremium,true))).limit(1);if(!item||item.amount<1)return Response.json({error:"এই সংখ্যার মূল্য নির্ধারিত হয়নি।"},{status:400});const [owned]=await db.select({id:issueEntitlements.id}).from(issueEntitlements).where(and(eq(issueEntitlements.userId,session.user.id),eq(issueEntitlements.issueId,id),isNull(issueEntitlements.revokedAt))).limit(1);if(owned)return Response.json({error:"এই সংখ্যাটি আপনার সংগ্রহে আছে।"},{status:409});title=item.title;amountPaisa=item.amount;}
+    if (kind === "issue") {
+      const item = await publishedIssue(id);
+      if (!item || !issueCanBePurchased(item)) return Response.json({ error: "এই সংখ্যাটি এখন কেনা যাচ্ছে না।" }, { status: 400 });
+      const [owned] = await db.select({id:issueEntitlements.id}).from(issueEntitlements)
+        .where(and(eq(issueEntitlements.userId,session.user.id),eq(issueEntitlements.issueId,id),isNull(issueEntitlements.revokedAt))).limit(1);
+      if (owned) return Response.json({ error: "এই সংখ্যাটি আপনার সংগ্রহে আছে।" }, { status: 409 });
+      title = item.title;
+      amountPaisa = item.priceInPaisa;
+    }
     else{const [item]=await db.select().from(subscriptionPlans).where(and(eq(subscriptionPlans.id,id),eq(subscriptionPlans.active,true))).limit(1);if(!item||item.priceInPaisa<1)return Response.json({error:"প্ল্যানটি পাওয়া যায়নি।"},{status:400});title=item.title;amountPaisa=item.priceInPaisa;durationMonths=item.durationMonths;}
     const orderId=randomUUID();await db.insert(paymentOrders).values({id:orderId,userId:session.user.id,kind,issueId:kind==="issue"?id:null,planId:kind==="plan"?id:null,title,amountPaisa,durationMonths});
     const order=await cashfreeRequest("/orders",{method:"POST",body:JSON.stringify({order_id:`hh_${orderId}`,order_amount:amountPaisa/100,order_currency:"INR",customer_details:{customer_id:session.user.id,customer_email:session.user.email,customer_phone:phone,customer_name:session.user.name},order_meta:{return_url:`${expected}/account/history?order_id={order_id}`,notify_url:`${expected}/api/cashfree/webhook`}})});

@@ -1,6 +1,7 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
+import { publishedIssuesTag } from "@/lib/issue-queries";
 import { randomUUID } from "node:crypto";
 import { getDatabase } from "@/lib/database";
 import { blogPosts, magazines } from "@/db/schema";
@@ -37,6 +38,7 @@ export async function changeMagazineStatus(_state: FormState, data: FormData): P
   try {
     const updated = await getDatabase().update(magazines).set({ status }).where(eq(magazines.id, id)).returning({ id: magazines.id });
     if (!updated.length) return { message: "ম্যাগাজিনটি পাওয়া যায়নি।" };
+    revalidateTag(publishedIssuesTag);
     revalidatePath("/"); revalidatePath("/magazines"); revalidatePath("/admin/magazines"); revalidatePath("/admin/issues");
     return { message: status === "published" ? "ম্যাগাজিন প্রকাশিত হয়েছে।" : "ম্যাগাজিন খসড়া করা হয়েছে।", success: true };
   } catch { return { message: "অবস্থা পরিবর্তন করা যায়নি। আবার চেষ্টা করুন।" }; }

@@ -123,3 +123,10 @@
 .checkout-policies p {
   margin: 0 0 8px;
 }
+.loading-shell { padding-block: 2rem; }
+.route-recovery { max-width: 42rem; min-height: 6rem; color: var(--ink); }
+.route-recovery p { margin: .75rem 0; }
+.account-main:has(.route-recovery) .account-ads { display: none; }
+.issue-editor { margin-top: .75rem; }
+.issue-editor summary { color: var(--orange); font-weight: 600; cursor: pointer; }
+.issue-editor input[type="file"] { max-width: 100%; }
