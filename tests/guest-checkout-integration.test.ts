@@ -10,6 +10,7 @@ test("guest issue checkout opens Cashfree and grants a paid issue only to its ve
     BETTER_AUTH_URL: origin, BETTER_AUTH_SECRET: "test-only-secret-for-checkout-integration",
     ENABLE_CASHFREE_CHECKOUT: "true", ENABLE_GUEST_ISSUE_CHECKOUT: "true",
     CASHFREE_APP_ID: "test-id", CASHFREE_SECRET_KEY: "test-secret", CASHFREE_ENV: "sandbox",
+    BREVO_API_KEY: "test-only", BREVO_SENDER_EMAIL: "sender@example.invalid", ISSUE_RECEIPT_EMAIL_SANDBOX: "true",
     POPUP_SANDBOX_TEST_EMAILS: "someone-else@example.invalid",
   });
   const { db } = await import("../src/db");
@@ -28,8 +29,18 @@ test("guest issue checkout opens Cashfree and grants a paid issue only to its ve
     body: JSON.stringify({ kind: "issue", id: issueId, phone: "9876543210", email: user.email.toUpperCase(), attemptId, amount: 9 }),
   });
   const originalFetch = globalThis.fetch;
-  let externalId = "", returnUrl = "";
-  globalThis.fetch = async (_url, init) => {
+  let externalId = "", returnUrl = "", receiptEmails = 0;
+  globalThis.fetch = async (url, init) => {
+    if (String(url) === "https://api.brevo.com/v3/smtp/email") {
+      const email = JSON.parse(String(init?.body));
+      assert.equal(email.to[0].email, user.email);
+      assert.equal(email.headers.idempotencyKey, externalId.slice(3));
+      assert.match(email.textContent, /পরীক্ষামূলক ইনভয়েস/);
+      assert.match(email.textContent, /\/register\?next=%2Faccount%2Flibrary/);
+      assert.equal(email.attachment, undefined);
+      receiptEmails++;
+      return Response.json({ messageId: "test-receipt" });
+    }
     if (init?.method === "POST") {
       const order = JSON.parse(String(init.body));
       assert.equal(order.order_amount, 1);
@@ -66,6 +77,7 @@ test("guest issue checkout opens Cashfree and grants a paid issue only to its ve
       headers: { "x-webhook-timestamp": timestamp, "x-webhook-signature": signature } });
     assert.equal((await webhook(callback())).status, 200);
     assert.equal((await webhook(callback())).status, 200);
+    assert.equal(receiptEmails, 1);
     assert.equal((await getGuestIssueReceipt(id, key))?.status, "paid");
     await claimGuestIssueOrders(otherEmail);
     await claimGuestIssueOrders({ ...user, emailVerified: false });

@@ -99,6 +99,13 @@
       "when": 1797169521949,
       "tag": "0013_guest_issue_checkout",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797172491197,
+      "tag": "0014_issue_payment_receipts",
+      "breakpoints": true
     }
   ]
 }

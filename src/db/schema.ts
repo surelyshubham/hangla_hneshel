@@ -122,6 +122,15 @@ export const paymentOrders = pgTable("payment_orders", {
   check("payment_orders_has_owner", sql`${table.userId} is not null or (${table.kind} = 'issue' and ${table.guestEmail} is not null)`),
   index("payment_orders_guest_email_idx").on(table.guestEmail).where(sql`${table.userId} is null and ${table.status} = 'paid'`),
 ]);
+export const issuePaymentReceipts = pgTable("issue_payment_receipts", {
+  orderId: uuid("order_id").primaryKey().references(() => paymentOrders.id, { onDelete: "cascade" }),
+  recipient: varchar("recipient", { length: 320 }).notNull(),
+  guest: boolean("guest").notNull(),
+  sandbox: boolean("sandbox").notNull(),
+  lastAttemptAt: timestamp("last_attempt_at", { withTimezone: true }),
+  acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+  providerId: text("provider_id"),
+});
 export const issueCovers = pgTable("issue_covers", {
   issueId: uuid("issue_id").primaryKey().references(() => issues.id, { onDelete: "cascade" }),
   imageData: bytea("image_data").notNull(),

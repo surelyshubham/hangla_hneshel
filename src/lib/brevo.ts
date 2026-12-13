@@ -23,3 +23,22 @@ export async function sendSandboxBookingEmail(email: string, subject: string, te
   if (!data.messageId) throw new Error("Brevo did not return a message ID");
   return data.messageId;
 }
+
+export async function sendIssueReceiptEmail(orderId: string, email: string, subject: string, textContent: string) {
+  const apiKey = process.env.BREVO_API_KEY;
+  const sender = process.env.BREVO_SENDER_EMAIL;
+  if (!apiKey || !sender) throw new Error("Receipt email is unavailable");
+  const result = await fetch("https://api.brevo.com/v3/smtp/email", {
+    method: "POST", signal: AbortSignal.timeout(7000),
+    headers: { "api-key": apiKey, "content-type": "application/json" },
+    body: JSON.stringify({
+      sender: { email: sender, name: "হ্যাংলা হেঁশেল" },
+      to: [{ email }], subject, textContent,
+      headers: { idempotencyKey: orderId, ...(process.env.ISSUE_RECEIPT_EMAIL_SANDBOX === "true" ? { "X-Sib-Sandbox": "drop" } : {}) },
+    }),
+  });
+  const payload = await result.json();
+  if (result.status === 400 && payload?.code === "duplicate_parameter") return null;
+  if (!result.ok || typeof payload?.messageId !== "string") throw new Error(`Receipt email failed (${result.status})`);
+  return payload.messageId;
+}

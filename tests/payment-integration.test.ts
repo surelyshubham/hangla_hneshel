@@ -4,12 +4,14 @@ import { createHmac,randomUUID } from "node:crypto";
 
 test("signed payment notifications verify amount, fulfill once and isolate users",{skip:process.env.PAYMENT_INTEGRATION_TEST!=="1"},async()=>{
   process.env.ENABLE_CASHFREE_CHECKOUT="true";process.env.CASHFREE_APP_ID="test-id";process.env.CASHFREE_SECRET_KEY="test-secret";process.env.CASHFREE_ENV="sandbox";process.env.BETTER_AUTH_URL="http://127.0.0.1:3006";
+  process.env.BREVO_API_KEY = "test-only"; process.env.BREVO_SENDER_EMAIL = "sender@example.invalid"; process.env.ISSUE_RECEIPT_EMAIL_SANDBOX = "true";
   const {db}=await import("../src/db");assert.ok(db);
   const {authUser}=await import("../src/db/auth-schema");const {paymentOrders,subscriptionPlans,subscriptions,magazines,issues,issueEntitlements}=await import("../src/db/schema");const {eq}=await import("drizzle-orm");const {POST}=await import("../src/app/api/cashfree/webhook/route");
   const user=`payment-test-${randomUUID()}`,other=`payment-test-${randomUUID()}`,order=randomUUID(),external=`hh_${order}`,timestamp="1700000000",body=JSON.stringify({type:"PAYMENT_SUCCESS_WEBHOOK",data:{order:{order_id:external}}});
   const sign=createHmac("sha256","test-secret").update(timestamp+body).digest("base64");
   const originalFetch=globalThis.fetch;let amount=1,currentExternal=external;const magazineId=randomUUID(),issueId=randomUUID(),issueOrder=randomUUID();
-  globalThis.fetch=async()=>new Response(JSON.stringify({order_id:currentExternal,order_status:"PAID",order_amount:amount,order_currency:"INR"}),{status:200,headers:{"content-type":"application/json"}});
+  globalThis.fetch=async input=>String(input)==="https://api.brevo.com/v3/smtp/email"
+    ? Response.json({ messageId: "test-receipt" }) : Response.json({order_id:currentExternal,order_status:"PAID",order_amount:amount,order_currency:"INR"});
   const request=(signature=sign)=>new Request("http://127.0.0.1:3006/api/cashfree/webhook",{method:"POST",headers:{"x-webhook-timestamp":timestamp,"x-webhook-signature":signature},body});
   try {
     await db.insert(authUser).values([{id:user,name:"Test",email:`${user}@example.invalid`,emailVerified:true},{id:other,name:"Other",email:`${other}@example.invalid`,emailVerified:true}]);

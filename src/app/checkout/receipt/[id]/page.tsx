@@ -26,6 +26,7 @@ export default async function IssueReceipt({ params, searchParams }: {
       <h1>{paid ? "পেমেন্ট সফল হয়েছে" : "পেমেন্টের অবস্থা"}</h1>
       <p>{order.title} · {price}</p>
       {paid ? <>
+        <p>পেমেন্টের রসিদ কেনার সময় দেওয়া ইমেল ঠিকানায় পাঠানো হবে।</p>
         <p>পেমেন্টের সময় দেওয়া ইমেল দিয়ে লগইন করুন বা অ্যাকাউন্ট তৈরি করুন। সংখ্যাটি আপনার সংগ্রহে পাবেন।</p>
         <div className="purchase-actions">
           <Link className="btn dark" href={session?.user.emailVerified ? "/account/library" : `/login?next=${library}`}>আমার সংগ্রহে যান</Link>

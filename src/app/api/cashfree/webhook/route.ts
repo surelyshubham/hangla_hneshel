@@ -3,13 +3,15 @@ import { cashfreeCredentialsConfigured,cashfreeRequest } from "@/lib/cashfree";
 import { verifyCashfreeSignature } from "@/lib/cashfree-signature";
 import { matchesPaidOrder } from "@/lib/payment-rules";
 import { getDatabase } from "@/lib/database";
-import { issueEntitlements,paymentOrders,subscriptions } from "@/db/schema";
+import { issueEntitlements,issuePaymentReceipts,paymentOrders,subscriptions } from "@/db/schema";
+import { authUser } from "@/db/auth-schema";
 import { settlePopupOrder } from "@/lib/popup-payments";
 import { after } from "next/server";
 import { processPopupNotifications, processPopupRefund } from "@/lib/popup-refunds";
 import { dispatchPopupNotices } from "@/lib/popup-notices";
 import { popupRefunds } from "@/db/schema";
 import { isPopupId } from "@/lib/popup-rules";
+import { dispatchIssuePaymentReceipt } from "@/lib/issue-payment-receipts";
 export const runtime="nodejs";
 export async function POST(request:Request){
   if(!cashfreeCredentialsConfigured())return new Response(null,{status:503});
@@ -41,19 +43,36 @@ export async function POST(request:Request){
       if (process.env.CASHFREE_ENV === "sandbox") after(() => processPopupNotifications(bookingId));
       return new Response(null, { status: 200 });
     }
-    await db.transaction(async tx=>{
-      const [order]=await tx.select().from(paymentOrders).where(eq(paymentOrders.id,id)).for("update");if(!order)throw new Error("Order missing");if(order.status==="paid")return;if(order.status!=="pending")throw new Error("Invalid order state");
-      if (order.kind === "issue" && order.issueId && !order.userId && order.guestEmail) {
-        await tx.update(paymentOrders).set({ status: "paid", paidAt: new Date() }).where(eq(paymentOrders.id, id));
-        return;
-      }
-      if (!order.userId) throw new Error("Order owner missing");
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${order.userId}))`);
-      if(order.kind==="issue" && order.issueId){await tx.insert(issueEntitlements).values({userId:order.userId,issueId:order.issueId}).onConflictDoUpdate({target:[issueEntitlements.userId,issueEntitlements.issueId],set:{revokedAt:null,grantedAt:new Date()}});}
-      else if(order.kind==="plan" && order.durationMonths && order.durationMonths>0){const now=new Date();const [existing]=await tx.select({latest:sql<Date|null>`max(${subscriptions.endsAt})`}).from(subscriptions).where(and(eq(subscriptions.userId,order.userId),gt(subscriptions.endsAt,now),or(isNull(subscriptions.revokedAt),gt(subscriptions.revokedAt,now))));const start=existing?.latest && new Date(existing.latest)>now?new Date(existing.latest):now;await tx.insert(subscriptions).values({userId:order.userId,startsAt:start,endsAt:sql`${start.toISOString()}::timestamptz + make_interval(months => ${order.durationMonths})`});}
-      else throw new Error("Invalid order product");
-      await tx.update(paymentOrders).set({status:"paid",paidAt:new Date()}).where(eq(paymentOrders.id,id));
+    const issuePayment = await db.transaction(async tx => {
+      const [order] = await tx.select().from(paymentOrders).where(eq(paymentOrders.id, id)).for("update");
+      if (!order) throw new Error("Order missing");
+      if (order.status === "paid") return order.kind === "issue";
+      if (order.status !== "pending") throw new Error("Invalid order state");
+      const paidAt = new Date();
+      if (order.kind === "issue" && order.issueId) {
+        let recipient = order.guestEmail;
+        if (order.userId) {
+          await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${order.userId}))`);
+          await tx.insert(issueEntitlements).values({ userId: order.userId, issueId: order.issueId })
+            .onConflictDoUpdate({ target: [issueEntitlements.userId, issueEntitlements.issueId], set: { revokedAt: null, grantedAt: paidAt } });
+          const [account] = await tx.select({ email: authUser.email }).from(authUser).where(eq(authUser.id, order.userId));
+          recipient = account?.email ?? null;
+        }
+        if (recipient) await tx.insert(issuePaymentReceipts).values({
+          orderId: id, recipient, guest: !order.userId, sandbox: process.env.CASHFREE_ENV === "sandbox",
+        }).onConflictDoNothing();
+      } else if (order.userId && order.kind === "plan" && order.durationMonths && order.durationMonths > 0) {
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${order.userId}))`);
+        const [existing] = await tx.select({ latest: sql<Date | null>`max(${subscriptions.endsAt})` }).from(subscriptions)
+          .where(and(eq(subscriptions.userId, order.userId), gt(subscriptions.endsAt, paidAt), or(isNull(subscriptions.revokedAt), gt(subscriptions.revokedAt, paidAt))));
+        const start = existing?.latest && new Date(existing.latest) > paidAt ? new Date(existing.latest) : paidAt;
+        await tx.insert(subscriptions).values({ userId: order.userId, startsAt: start,
+          endsAt: sql`${start.toISOString()}::timestamptz + make_interval(months => ${order.durationMonths})` });
+      } else throw new Error("Invalid order product");
+      await tx.update(paymentOrders).set({ status: "paid", paidAt }).where(eq(paymentOrders.id, id));
+      return order.kind === "issue";
     });
+    if (issuePayment && !await dispatchIssuePaymentReceipt(id)) return new Response(null, { status: 503 });
     return new Response(null,{status:200});
   }catch(error){console.error("Payment verification failed",error instanceof Error?error.name:"unknown error");return new Response(null,{status:503});}
 }
