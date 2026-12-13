@@ -69,7 +69,7 @@ Administrators can edit an issue's parent magazine, title, issue number, access 
 The login, sample reader, PDF reader and not-found pages use the shared site logo. Public, account and admin layouts also display the logo; keep it visible when adding new page layouts.
 ## Homepage slides and issue covers
 
-Administrators can manage homepage slides under `/admin/hero`, including image, title, description, internal link, order and active state. The original homepage hero remains the fallback when no slide is active. In `/admin/issues`, expand an issue and upload or remove its cover image; without a custom cover the public card uses the first preview page when permitted. Images are limited to 700 KB and converted to WebP. Run the Drizzle migrations before deploying this version.
+Administrators can manage homepage slides under `/admin/hero`, including image, title, description, internal link, order and active state. The original homepage hero remains the fallback when no slide is active. In `/admin/issues`, expand an issue to upload or remove its cover image. Without a cover, the public card displays the issue title. Cover images are limited to 700 KB and converted to WebP. Run the Drizzle migrations before deploying this version.
 
 ## Customer journey — current implementation
 
@@ -126,6 +126,13 @@ The main project's Vercel Production environment uses `CASHFREE_ENV=sandbox`, `E
 In `/admin/issues`, use **তথ্য, মূল্য ও PDF সম্পাদনা করুন** to change the price, preview, and optionally replace the PDF in one save. The list shows the saved price and whether readers can see each issue. A new issue requested for publication under a draft magazine is saved as a draft with an explanation. To publish a priced issue, use the premium setting, set an issue price, and leave pages beyond the free preview. The existing Xpectrum test PDF under `hulo` is the live sandbox issue at ₹1 with four preview pages. The duplicate remains a draft.
 
 The app uses Singapore functions (`sin1`) near Neon in `ap-southeast-1`. The public issue list has a short cache that is invalidated when issue or parent magazine publication changes. Slow navigation keeps the page header or account sidebar visible and offers a retry. Booking listings show a reader's booking eligibility, and cancellation uses a Bangla dialog and a distinct cancelled status.
+
+#### Verification of the four fixes on 13 December 2026
+
+- Both older issue rows pointed to the same Xpectrum PDF and had a saved price of ₹0. The published copy, `hulo`, was assigned a ₹1 sandbox price and four free pages. The duplicate remained a draft. Playwright opened all four free pages and confirmed the fifth page returned 403 before purchase. A hosted Cashfree sandbox payment added the issue to the reader's library and made page five readable.
+- A second reader outside the tester list saw the eligibility message on the event listing and restaurant calendar before selecting a slot. A direct magazine checkout request from that account returned 403. An approved test reader paid the ₹99 event deposit in the Cashfree sandbox and saw **অনুমোদনের অপেক্ষায়**. The Bangla cancellation dialog freed the seat and started a ₹99 sandbox refund. Test sessions and the issue test entitlement were revoked, and the tester setting was restored to the administrator.
+- The isolated editor test saved a new issue as a draft when the parent magazine was a draft, then published it after the parent was published. A single edit saved a changed price and replacement PDF. The published card refreshed and page five stayed locked. A separate simulated slow query confirmed the account navigation stayed visible, the retry button appeared, and the booking page recovered when retried.
+- Direct catalogue requests measured about 3.44 and 0.98 seconds before the release, compared with 0.40 and 0.15 seconds after it from the same session. Public responses confirmed execution in `sin1`. Production build, type checking, lint and all 26 regression tests passed.
 
 Use the existing main Brevo sender and API key with `BOOKING_ALERT_ADMIN_EMAIL`. Booking alerts use the Brevo sandbox header. Registration verification continues to deliver through the existing Brevo flow. Use `/api/cashfree/webhook` on the canonical domain for main test callbacks.
 
