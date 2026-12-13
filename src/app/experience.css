@@ -129,6 +129,11 @@
   align-items: center;
   gap: 12px;
 }
+.registration-form { margin-bottom: 1rem; }
+.registration-consent { display: grid; grid-template-columns: auto 1fr; align-items: start; gap: .65rem; }
+.registration-consent input { width: 1.2rem; height: 1.2rem; margin: .2rem 0 0; accent-color: var(--ink); }
+.registration-consent label { cursor: pointer; }
+.verification-resend { margin-top: 1rem; }
 .loading-shell { padding-block: 2rem; }
 .route-recovery { max-width: 42rem; min-height: 6rem; color: var(--ink); }
 .route-recovery p { margin: .75rem 0; }

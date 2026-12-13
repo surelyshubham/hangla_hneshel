@@ -14,7 +14,6 @@ export default async function Register({ searchParams }: { searchParams: Promise
       <main className="shell section">
         <div className="login-panel">
           <h1>নতুন পাঠক অ্যাকাউন্ট</h1>
-          <p>অ্যাকাউন্ট খোলার আগে <Link className="text-link" href="/privacy-policy">গোপনীয়তা নীতি</Link> ও <Link className="text-link" href="/terms-and-conditions">শর্তাবলি</Link> পড়ে নিন।</p>
           {emailConfigured() ? <RegisterForm loginHref={loginHref} /> : <p>নতুন অ্যাকাউন্ট নিবন্ধন শীঘ্রই চালু হবে।</p>}
           <Link className="text-link" href={loginHref}>আগে থেকেই অ্যাকাউন্ট আছে? লগইন করুন</Link>
         </div>

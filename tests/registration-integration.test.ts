@@ -10,7 +10,8 @@ test("registration verifies email before allowing a customer session",{skip:proc
   const checkout = `/checkout/issue/${randomUUID()}`;
   const callbackURL = `/login?next=${encodeURIComponent(checkout)}`;
   try{
-    await auth.api.signUpEmail({body:{name:"Test customer",email,password,callbackURL}});
+    const registration = { name: "Test customer", email, password, callbackURL, acceptedTerms: true };
+    await auth.api.signUpEmail({ body: registration });
     const [created]=await db.select().from(authUser).where(eq(authUser.email,email));assert.ok(created);assert.equal(created.emailVerified,false);
     await assert.rejects(()=>auth.api.signInEmail({body:{email,password}}));
     assert.ok(verificationUrl);const token=new URL(verificationUrl).searchParams.get("token");assert.ok(token);

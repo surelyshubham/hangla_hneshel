@@ -91,7 +91,7 @@ export default async function Checkout({params}:{params:Promise<{kind:string;id:
           </div>
         </>}
         {access !== "ready" && access !== "sign-in" && <p>{productCheckoutMessage[access]}</p>}
-        {kind === "issue" && access === "verify" && <Link className="text-link" href={`${registerHref}#verify-email`}>যাচাই লিংক আবার পাঠান →</Link>}
+        {kind === "issue" && access === "verify" && <Link className="text-link" href={`${loginHref}#verify-email`}>যাচাই লিংক আবার পাঠান →</Link>}
       </main>
     </>
   );
