@@ -210,7 +210,7 @@ export const restaurants = pgTable("restaurants", {
 ]);
 
 export const popupSlotKind = pgEnum("popup_slot_kind", ["private", "event"]);
-export const popupBookingStatus = pgEnum("popup_booking_status", ["awaiting_deposit", "confirmed", "cancelled", "expired"]);
+export const popupBookingStatus = pgEnum("popup_booking_status", ["awaiting_deposit", "confirmed", "cancelled", "expired", "pending_approval", "declined"]);
 
 export const popupSlots = pgTable("popup_slots", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -242,6 +242,11 @@ export const popupBookings = pgTable("popup_bookings", {
   requirements: text("requirements").notNull().default(""),
   totalInPaisa: bigint("total_in_paisa", { mode: "number" }).notNull(),
   depositInPaisa: integer("deposit_in_paisa").notNull().default(0),
+  approvalRequired: boolean("approval_required").notNull().default(false),
+  gatewayFeeInPaisa: integer("gateway_fee_in_paisa").notNull().default(0),
+  reviewedBy: uuid("reviewed_by").references(() => users.id),
+  reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  reviewReason: text("review_reason").notNull().default(""),
   status: popupBookingStatus("status").notNull(),
   holdUntil: timestamp("hold_until", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -253,3 +258,43 @@ export const popupBookings = pgTable("popup_bookings", {
   check("popup_bookings_party_price_check", sql`${table.partySize} > 0 AND ${table.totalInPaisa} >= ${table.depositInPaisa} AND ${table.depositInPaisa} >= 0`),
   check("popup_bookings_deposit_hold_check", sql`${table.status} <> 'awaiting_deposit' OR (${table.holdUntil} IS NOT NULL AND ${table.depositInPaisa} > 0)`),
 ]);
+
+export const popupReplacements = pgTable("popup_replacements", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  bookingId: uuid("booking_id").notNull().references(() => popupBookings.id),
+  originalSlotId: uuid("original_slot_id").notNull().references(() => popupSlots.id),
+  slotId: uuid("slot_id").notNull().references(() => popupSlots.id),
+  partySize: integer("party_size").notNull(),
+  phone: varchar("phone", { length: 10 }).notNull(),
+  purpose: varchar("purpose", { length: 140 }).notNull().default(""),
+  requirements: text("requirements").notNull().default(""),
+  totalInPaisa: bigint("total_in_paisa", { mode: "number" }).notNull(),
+  status: varchar("status", { length: 20 }).notNull().default("pending"),
+  reviewedBy: uuid("reviewed_by").references(() => users.id),
+  reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  reviewReason: text("review_reason").notNull().default(""),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, table => [uniqueIndex("popup_replacements_one_pending").on(table.bookingId).where(sql`${table.status} = 'pending'`)]);
+
+export const popupRefunds = pgTable("popup_refunds", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  bookingId: uuid("booking_id").notNull().references(() => popupBookings.id),
+  paymentOrderId: uuid("payment_order_id").notNull().unique().references(() => paymentOrders.id),
+  amountPaisa: integer("amount_paisa").notNull(),
+  reason: varchar("reason", { length: 60 }).notNull(),
+  status: varchar("status", { length: 20 }).notNull().default("queued"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, table => [check("popup_refund_positive", sql`${table.amountPaisa} > 0`)]);
+
+export const popupNotices = pgTable("popup_notices", {
+  key: varchar("key", { length: 100 }).primaryKey(),
+  bookingId: uuid("booking_id").notNull().references(() => popupBookings.id),
+  kind: varchar("kind", { length: 30 }).notNull(),
+  recipient: text("recipient").notNull(),
+  subject: text("subject").notNull(),
+  body: text("body").notNull(),
+  attempts: integer("attempts").notNull().default(0),
+  lastAttemptAt: timestamp("last_attempt_at", { withTimezone: true }),
+  acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+  providerId: text("provider_id"),
+});

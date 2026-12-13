@@ -1,13 +1,14 @@
 import Link from "@/app/components/pending-link";
 import { requireReader } from "@/lib/authorization";
-import { upcomingPopups } from "@/lib/popup-data";
+import { popupApprovalEnabled, readerPopupBookings, upcomingPopups } from "@/lib/popup-data";
 import { formatPopupAmount, formatPopupDate } from "@/lib/popup-rules";
 
 const number = new Intl.NumberFormat("bn-IN");
 
 export default async function PopupEventsPage() {
-  await requireReader();
-  const events = await upcomingPopups({ kind: "event" });
+  const reader = await requireReader();
+  const [events, bookings] = await Promise.all([upcomingPopups({ kind: "event" }), readerPopupBookings(reader.id)]);
+  const mine = new Map(bookings.map(row => [row.slot.id, row.booking.id]));
   return (
     <>
       <h2 className="account-title">হ্যাংলা হেঁশেলের পপ-আপ</h2>
@@ -24,7 +25,10 @@ export default async function PopupEventsPage() {
             <p>{formatPopupDate(item.slot.startsAt)} (IST)</p>
             {item.slot.description && <p className="popup-description">{item.slot.description}</p>}
             <p><strong>{formatPopupAmount(item.slot.ticketPriceInPaisa)}</strong> প্রতি আসন</p>
-            {remaining > 0 ? <>
+            {mine.has(item.slot.id) ? <div className="popup-inline-links">
+              <Link className="btn light" href={`/account/bookings#${mine.get(item.slot.id)}`}>আমার বুকিং দেখুন</Link>
+              {popupApprovalEnabled() && <Link className="text-link" href={`/account/pop-ups/${item.slot.id}`}>বুকিং বদলের বিকল্প</Link>}
+            </div> : remaining > 0 ? <>
               <p>{number.format(remaining)}টি আসন খালি</p>
               <Link className="btn light" href={`/account/pop-ups/${item.slot.id}`}>আসন বুক করুন</Link>
             </> : <p className="muted">সব আসন বুক হয়েছে।</p>}

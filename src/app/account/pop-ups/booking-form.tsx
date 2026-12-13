@@ -14,16 +14,19 @@ type Props = {
   minGuests: number;
   maxGuests: number;
   sandbox: boolean;
+  approval?: boolean;
+  replacementId?: string;
 };
 
-export default function BookingForm({ slotId, kind, unit, unitPrice, deposit, minGuests, maxGuests, sandbox }: Props) {
+export default function BookingForm({ slotId, kind, unit, unitPrice, deposit, minGuests, maxGuests, sandbox, approval, replacementId }: Props) {
   const [partySize, setPartySize] = useState(String(minGuests));
   const [state, action, pending] = useActionState(reservePopup, { message: "" });
   const validQuantity = Number.isInteger(Number(partySize)) && Number(partySize) >= minGuests && Number(partySize) <= maxGuests;
-  const price = popupPrice(kind, unit, unitPrice, deposit, validQuantity ? Number(partySize) : minGuests);
+  const price = popupPrice(kind, unit, unitPrice, deposit, validQuantity ? Number(partySize) : minGuests, approval);
   return (
     <form action={action} className="content-form popup-form">
       <input type="hidden" name="slotId" value={slotId} />
+      {replacementId && <input type="hidden" name="replace" value={replacementId} />}
       <input type="hidden" name="total" value={price.totalInPaisa} />
       <input type="hidden" name="deposit" value={price.depositInPaisa} />
       <div className="popup-fields">
@@ -43,9 +46,12 @@ export default function BookingForm({ slotId, kind, unit, unitPrice, deposit, mi
           {sandbox && <small>পরীক্ষামূলক পেমেন্ট</small>}
         </>}
       </div>
+      {approval && !replacementId && <label className="popup-check"><input type="checkbox" name="acceptTerms" required />
+        অনুমোদনের পর অগ্রিম মোট বিলে যোগ হবে। অনুষ্ঠান শুরুর আগে বাতিল করলে ₹৯৯ ফেরত পাবেন। অনুরোধ প্রত্যাখ্যাত হলে সম্পূর্ণ পেমেন্ট ফেরত পাবেন।
+      </label>}
       <button className="btn dark" disabled={pending || !validQuantity}>
         <PendingLabel pending={pending} label="বুকিং হচ্ছে…">
-          {price.depositInPaisa > 0 ? "সময় ধরে অগ্রিম দিন" : "বুকিং নিশ্চিত করুন"}
+          {replacementId ? "বুকিং বদলের অনুরোধ পাঠান" : approval ? "অগ্রিম দিন ও অনুরোধ পাঠান" : price.depositInPaisa > 0 ? "সময় ধরে অগ্রিম দিন" : "বুকিং নিশ্চিত করুন"}
         </PendingLabel>
       </button>
       {state.message && <p role="status">{state.message}</p>}

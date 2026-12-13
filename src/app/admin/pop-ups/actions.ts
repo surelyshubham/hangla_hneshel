@@ -2,13 +2,16 @@
 
 import { and, eq, gt, isNull, lt, ne } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { popupBookings, popupSlots, restaurants } from "@/db/schema";
 import { requireRole } from "@/lib/authorization";
 import { getDatabase } from "@/lib/database";
-import { bookingConsumesCapacity } from "@/lib/popup-data";
+import { bookingConsumesCapacity, popupApprovalEnabled } from "@/lib/popup-data";
 import { reconcilePopupOrder } from "@/lib/popup-payments";
 import { isPopupId, parsePopupLocalTime } from "@/lib/popup-rules";
 import { parseRupees } from "@/lib/price-rules";
+import { reviewPopupBooking, reviewPopupReplacement } from "@/lib/popup-review";
+import { processPopupNotifications } from "@/lib/popup-refunds";
 
 export async function savePopupSlot(_previous: { message: string }, form: FormData) {
   await requireRole(["administrator"]);
@@ -111,10 +114,42 @@ export async function refreshPopupDeposit(_previous: { message: string }, form: 
     const status = await reconcilePopupOrder(id);
     revalidatePath("/admin/pop-ups");
     revalidatePath("/account/bookings");
-    if (status === "paid") return { message: "অগ্রিম পাওয়া গেছে। বুকিং নিশ্চিত।" };
+    if (status === "paid") {
+      if (popupApprovalEnabled()) after(() => processPopupNotifications(id));
+      return { message: popupApprovalEnabled() ? "অগ্রিম পাওয়া গেছে। প্যানেলে বুকিংয়ের অবস্থা দেখুন।" : "অগ্রিম পাওয়া গেছে। বুকিং নিশ্চিত।" };
+    }
     if (status === "expired") return { message: "অগ্রিম পেমেন্টের সময় শেষ হয়েছে। সময় বা আসন আবার খালি।" };
     return { message: "পেমেন্টের চূড়ান্ত অবস্থা এখনো জানা যায়নি।" };
   } catch {
     return { message: "Cashfree থেকে পেমেন্টের অবস্থা পাওয়া যায়নি। পরে আবার চেষ্টা করুন।" };
   }
+}
+
+export async function decidePopupRequest(_previous: { message: string }, form: FormData) {
+  const admin = await requireRole(["administrator"]);
+  const id = String(form.get("id") ?? "");
+  const decision = String(form.get("decision") ?? "");
+  const reason = String(form.get("reason") ?? "").trim();
+  const replacement = form.get("replacement") === "true";
+  if (!popupApprovalEnabled() || !isPopupId(id) || !["approve", "decline"].includes(decision) || reason.length > 500) {
+    return { message: "অনুরোধটি যাচাই করুন।" };
+  }
+  try {
+    const bookingId = replacement ? await reviewPopupReplacement(id, admin.id, decision === "approve", reason) :
+      await reviewPopupBooking(id, admin.id, decision === "approve", reason) ? id : null;
+    if (!bookingId) return { message: "সময়, আসন বা অনুরোধের অবস্থা বদলেছে। আবার যাচাই করুন।" };
+    after(() => processPopupNotifications(bookingId));
+    revalidatePath("/admin/pop-ups");
+    revalidatePath("/account", "layout");
+    return { message: decision === "approve" ? "অনুমোদন দেওয়া হয়েছে।" : "অনুরোধ প্রত্যাখ্যান করা হয়েছে।" };
+  } catch { return { message: "সিদ্ধান্ত সংরক্ষণ করা যায়নি।" }; }
+}
+
+export async function retryPopupUpdates(_previous: { message: string }, form: FormData) {
+  await requireRole(["administrator"]);
+  const id = String(form.get("id") ?? "");
+  if (!popupApprovalEnabled() || !isPopupId(id)) return { message: "বুকিংটি পাওয়া যায়নি।" };
+  await processPopupNotifications(id);
+  revalidatePath("/admin/pop-ups");
+  return { message: "ফেরত ও ইমেলের সর্বশেষ অবস্থা তালিকায় দেখুন।" };
 }

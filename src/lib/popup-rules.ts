@@ -25,10 +25,28 @@ const scheduleDate = new Intl.DateTimeFormat("bn-IN", {
 
 export const popupStatusLabel = {
   awaiting_deposit: "অগ্রিম পেমেন্ট অপেক্ষমাণ",
+  pending_approval: "অনুমোদনের অপেক্ষায়",
   confirmed: "বুকিং নিশ্চিত",
+  declined: "অনুরোধ প্রত্যাখ্যাত",
   cancelled: "বাতিল",
   expired: "সময় পেরিয়েছে",
 };
+
+export const bookingDepositPaisa = 9900;
+
+export function bookingDateInIndia(value: Date) {
+  return new Date(value.getTime() + 330 * 60_000).toISOString().slice(0, 10);
+}
+
+export function bookingRefundPaisa(amountPaid: number, deposit: number, outcome: "customer" | "merchant") {
+  return outcome === "customer" ? Math.min(amountPaid, deposit) : amountPaid;
+}
+
+export function popupRefundStatusLabel(status: string) {
+  if (status === "succeeded") return "ফেরত সম্পন্ন";
+  if (status === "failed") return "ফেরত যাচাই প্রয়োজন";
+  return "ফেরত প্রক্রিয়াধীন";
+}
 
 export function formatPopupDate(value: Date) {
   return scheduleDate.format(value);
@@ -54,8 +72,9 @@ export function popupPrice(
   unitPrice: number,
   deposit: number,
   partySize: number,
+  fixedDeposit = false,
 ) {
   const totalInPaisa = unitPrice * (kind === "event" || unit === "guest" ? partySize : 1);
-  const depositInPaisa = Math.min(totalInPaisa, deposit * (kind === "event" ? partySize : 1));
+  const depositInPaisa = fixedDeposit ? deposit : Math.min(totalInPaisa, deposit * (kind === "event" ? partySize : 1));
   return { totalInPaisa, depositInPaisa };
 }

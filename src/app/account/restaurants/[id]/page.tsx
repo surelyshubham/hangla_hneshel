@@ -5,27 +5,29 @@ import Link from "@/app/components/pending-link";
 import { restaurants } from "@/db/schema";
 import { requireReader } from "@/lib/authorization";
 import { getDatabase } from "@/lib/database";
-import { upcomingPopups } from "@/lib/popup-data";
+import { readerPopupBookings, upcomingPopups } from "@/lib/popup-data";
 import { restaurantDirectoryFields } from "@/lib/popup-restaurants";
-import { formatPopupDate, formatRestaurantRate, isPopupId } from "@/lib/popup-rules";
+import { bookingDateInIndia, formatPopupDate, formatRestaurantRate, isPopupId } from "@/lib/popup-rules";
 
 const week = ["রবি", "সোম", "মঙ্গল", "বুধ", "বৃহস্পতি", "শুক্র", "শনি"];
 const number = new Intl.NumberFormat("bn-IN");
 const monthName = new Intl.DateTimeFormat("bn-IN", { month: "long", year: "numeric", timeZone: "UTC" });
-const dayKey = (date: Date) => new Date(date.getTime() + 330 * 60_000).toISOString().slice(0, 10);
+const dayKey = bookingDateInIndia;
 
 export default async function RestaurantPage({ params, searchParams }: {
   params: Promise<{ id: string }>;
   searchParams: Promise<{ month?: string }>;
 }) {
-  await requireReader();
+  const reader = await requireReader();
   const [{ id }, { month: requestedMonth }] = await Promise.all([params, searchParams]);
   if (!isPopupId(id)) notFound();
-  const [venue] = await getDatabase().select(restaurantDirectoryFields).from(restaurants)
-    .where(and(eq(restaurants.id, id), eq(restaurants.active, true))).limit(1);
+  const [venues, slots, bookings] = await Promise.all([
+    getDatabase().select(restaurantDirectoryFields).from(restaurants).where(and(eq(restaurants.id, id), eq(restaurants.active, true))).limit(1),
+    upcomingPopups({ restaurantId: id, kind: "private" }), readerPopupBookings(reader.id),
+  ]);
+  const [venue] = venues;
   if (!venue) notFound();
-
-  const slots = await upcomingPopups({ restaurantId: id, kind: "private" });
+  const mine = new Map(bookings.map(row => [row.slot.id, row.booking.id]));
   const path = `/account/restaurants/${id}`;
   const today = dayKey(new Date()).slice(0, 7);
   const firstOpen = slots.find(item => item.used < item.slot.capacity);
@@ -38,6 +40,7 @@ export default async function RestaurantPage({ params, searchParams }: {
   const days = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
   const monthSlots = slots.filter(item => dayKey(item.slot.startsAt).startsWith(month));
   const openDays = new Set(monthSlots.filter(item => item.used < item.slot.capacity).map(item => dayKey(item.slot.startsAt)));
+  const nextOpen = slots.find(item => item.used < item.slot.capacity && dayKey(item.slot.startsAt).slice(0, 7) > month);
 
   return (
     <>
@@ -80,11 +83,14 @@ export default async function RestaurantPage({ params, searchParams }: {
           const firstSlot = index === 0 || dayKey(monthSlots[index - 1].slot.startsAt) !== day;
           return <li id={firstSlot ? `time-${day}` : undefined} key={item.slot.id}>
             <span>{formatPopupDate(item.slot.startsAt)} – {formatPopupDate(item.slot.endsAt)}</span>
-            {item.used < item.slot.capacity
+            {mine.has(item.slot.id)
+              ? <Link className="btn light" href={`/account/bookings#${mine.get(item.slot.id)}`}>আমার বুকিং দেখুন</Link>
+              : item.used < item.slot.capacity
               ? <Link className="btn light" href={`/account/pop-ups/${item.slot.id}`}>বুক করুন</Link>
               : <span className="muted">বুকিং পূর্ণ</span>}
           </li>;
         })}</ul> : <p>এই মাসে কোনো সময় প্রকাশ করা হয়নি।</p>}
+        {!openDays.size && nextOpen && <Link className="text-link" href={`${path}?month=${dayKey(nextOpen.slot.startsAt).slice(0, 7)}#time-${dayKey(nextOpen.slot.startsAt)}`}>পরবর্তী খালি সময় দেখুন →</Link>}
       </section>
     </>
   );

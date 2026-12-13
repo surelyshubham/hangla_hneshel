@@ -5,7 +5,7 @@ import Link from "@/app/components/pending-link";
 import { useEffect, useState } from "react";
 
 type Menu = { id: string; label: string; href: string; parentId: string | null; position: number };
-export default function SiteHeader({ items }: { items: Menu[] }) {
+export default function SiteHeader({ items, checkoutEnabled }: { items: Menu[]; checkoutEnabled: boolean }) {
   const [open, setOpen] = useState(false);
   const [submenu, setSubmenu] = useState<string | null>(null);
 
@@ -25,8 +25,8 @@ export default function SiteHeader({ items }: { items: Menu[] }) {
       {!items.some(item => item.href === "/contact" || item.href === "/contact/") && (
         <div className="nav-item"><Link href="/contact" onClick={() => setOpen(false)}>যোগাযোগ</Link></div>
       )}
-      <Link className="mobile-subscribe" href="/subscribe" onClick={() => setOpen(false)}>সাবস্ক্রাইব করুন →</Link>
+      <Link className="mobile-subscribe" href={checkoutEnabled ? "/subscribe" : "/magazines"} onClick={() => setOpen(false)}>{checkoutEnabled ? "সাবস্ক্রাইব করুন →" : "ফ্রি প্রিভিউ পড়ুন →"}</Link>
     </nav>
-    <div className="nav-actions"><Link className="btn dark desktop-subscribe" href="/subscribe">সাবস্ক্রাইব</Link><button type="button" className="menu-toggle" aria-controls="site-navigation" aria-expanded={open} aria-label={open ? "মেনু বন্ধ করুন" : "মেনু খুলুন"} onClick={() => setOpen(!open)}><span></span><span></span><span></span></button></div>
+    <div className="nav-actions"><Link className="btn dark desktop-subscribe" href={checkoutEnabled ? "/subscribe" : "/magazines"}>{checkoutEnabled ? "সাবস্ক্রাইব" : "ফ্রি প্রিভিউ"}</Link><button type="button" className="menu-toggle" aria-controls="site-navigation" aria-expanded={open} aria-label={open ? "মেনু বন্ধ করুন" : "মেনু খুলুন"} onClick={() => setOpen(!open)}><span></span><span></span><span></span></button></div>
   </div></header>;
 }

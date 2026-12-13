@@ -3,6 +3,21 @@ import { createCanvas } from "@napi-rs/canvas";
 import path from "node:path";
 import { MAX_PDF_PAGES, validPdfHeader } from "./reader-rules";
 
+const renderedPages = new Map<string, Promise<Awaited<ReturnType<typeof renderPdfPage>>>>();
+
+export function cachedPdfPage(key: string, page: number, loadData: () => Promise<Buffer>) {
+  const cached = renderedPages.get(key);
+  if (cached) return cached;
+  const render = loadData().then(data => renderPdfPage(data, page));
+  renderedPages.set(key, render);
+  if (renderedPages.size > 16) {
+    const oldest = renderedPages.keys().next();
+    if (!oldest.done) renderedPages.delete(oldest.value);
+  }
+  void render.catch(() => { if (renderedPages.get(key) === render) renderedPages.delete(key); });
+  return render;
+}
+
 async function openPdf(data:Buffer) {
   if (!validPdfHeader(data)) throw new Error("Invalid PDF header");
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");

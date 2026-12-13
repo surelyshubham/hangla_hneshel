@@ -20,6 +20,7 @@ export default async function Checkout({params}:{params:Promise<{kind:string;id:
     const [item] = await db.select({
       title: popupSlots.title, amount: popupBookings.depositInPaisa, total: popupBookings.totalInPaisa,
       status: popupBookings.status, phone: popupBookings.phone, expires: popupBookings.holdUntil,
+      approval: popupBookings.approvalRequired, fee: popupBookings.gatewayFeeInPaisa,
     }).from(popupBookings).innerJoin(popupSlots, eq(popupSlots.id, popupBookings.slotId))
       .where(and(eq(popupBookings.id, id), eq(popupBookings.userId, session.user.id)));
     if (!item) notFound();
@@ -32,7 +33,9 @@ export default async function Checkout({params}:{params:Promise<{kind:string;id:
           <h1>পপ-আপের অগ্রিম পেমেন্ট</h1>
           <p>{item.title}</p>
           <p>মোট {formatPopupAmount(item.total)} · এখন অগ্রিম {formatPopupAmount(item.amount)}</p>
-          <p>সময় ধরে রাখা হয়েছে {formatPopupDate(item.expires)} পর্যন্ত (IST)। পেমেন্ট যাচাই হলে বুকিং নিশ্চিত হবে।</p>
+          {item.fee > 0 && <p>ফি {formatPopupAmount(item.fee)} · এখন মোট পেমেন্ট {formatPopupAmount(item.amount + item.fee)}</p>}
+          <p>সময় ধরে রাখা হয়েছে {formatPopupDate(item.expires)} পর্যন্ত (IST)। {item.approval ? "পেমেন্ট যাচাই হলে আপনার অনুরোধ অনুমোদনের জন্য পাঠানো হবে।" : "পেমেন্ট যাচাই হলে বুকিং নিশ্চিত হবে।"}</p>
+          {item.approval && <p>অনুষ্ঠান শুরুর আগে বাতিল করলে ₹৯৯ ফেরত পাবেন। অনুরোধ প্রত্যাখ্যাত হলে পুরো পেমেন্ট ফেরত পাবেন। অনুমোদন পেলে অগ্রিম মূল বিলের সঙ্গে সমন্বয় করা হবে।</p>}
           {process.env.CASHFREE_ENV === "sandbox" && <p>এটি পরীক্ষামূলক পেমেন্ট।</p>}
           {popupDepositsConfigured() && session.user.emailVerified
             ? <CheckoutForm kind={kind} id={id} phone={item.phone} />

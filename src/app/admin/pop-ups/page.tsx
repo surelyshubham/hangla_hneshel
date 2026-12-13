@@ -1,12 +1,16 @@
-import { asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import Link from "@/app/components/pending-link";
 import { authUser } from "@/db/auth-schema";
-import { popupBookings, popupSlots, restaurants } from "@/db/schema";
+import { paymentOrders, popupBookings, popupNotices, popupRefunds, popupReplacements, popupSlots, restaurants } from "@/db/schema";
 import { requireRole } from "@/lib/authorization";
 import { getDatabase } from "@/lib/database";
 import { formatPopupDate } from "@/lib/popup-rules";
 import SlotForm from "./slot-form";
 import AdminBookings from "./bookings";
+import { popupApprovalEnabled } from "@/lib/popup-data";
+
+const replacementSlot = alias(popupSlots, "replacement_slot");
 
 export default async function PopupsAdmin() {
   await requireRole(["administrator"]);
@@ -22,10 +26,20 @@ export default async function PopupsAdmin() {
       venueName: restaurants.name,
       customerName: authUser.name,
       customerEmail: authUser.email,
+      payment: { status: paymentOrders.status, amount: paymentOrders.amountPaisa },
+      refund: popupRefunds,
+      replacement: { id: popupReplacements.id, title: replacementSlot.title, startsAt: replacementSlot.startsAt,
+        partySize: popupReplacements.partySize, total: popupReplacements.totalInPaisa },
+      pendingNotice: sql<boolean>`exists (select 1 from ${popupNotices} where ${popupNotices.bookingId} = ${popupBookings.id} and ${popupNotices.acceptedAt} is null)`,
     }).from(popupBookings)
       .innerJoin(popupSlots, eq(popupSlots.id, popupBookings.slotId))
       .innerJoin(restaurants, eq(restaurants.id, popupSlots.restaurantId))
-      .innerJoin(authUser, eq(authUser.id, popupBookings.userId)).orderBy(desc(popupBookings.createdAt)).limit(100),
+      .innerJoin(authUser, eq(authUser.id, popupBookings.userId))
+      .leftJoin(paymentOrders, eq(paymentOrders.id, popupBookings.paymentOrderId))
+      .leftJoin(popupRefunds, eq(popupRefunds.bookingId, popupBookings.id))
+      .leftJoin(popupReplacements, and(eq(popupReplacements.bookingId, popupBookings.id), eq(popupReplacements.status, "pending")))
+      .leftJoin(replacementSlot, eq(replacementSlot.id, popupReplacements.slotId))
+      .orderBy(desc(sql`(${popupBookings.status} = 'pending_approval' or ${popupReplacements.id} is not null)`), desc(popupBookings.createdAt)).limit(100),
   ]);
 
   return (
@@ -54,7 +68,7 @@ export default async function PopupsAdmin() {
           </details>
         ))}
       </section>
-      <AdminBookings items={bookings} />
+      <AdminBookings items={bookings} approval={popupApprovalEnabled()} />
     </>
   );
 }

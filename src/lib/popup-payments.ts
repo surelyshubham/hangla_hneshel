@@ -5,6 +5,8 @@ import { paymentOrders, popupBookings, popupSlots } from "@/db/schema";
 import { CashfreeRequestError, cashfreeRequest } from "@/lib/cashfree";
 import { getDatabase } from "@/lib/database";
 import { matchesPaidOrder } from "@/lib/payment-rules";
+import { queuePopupNotice } from "@/lib/popup-notices";
+import { queuePopupRefund } from "@/lib/popup-refunds";
 
 export async function preparePopupPayment(bookingId: string, userId: string) {
   return getDatabase().transaction(async tx => {
@@ -20,36 +22,42 @@ export async function preparePopupPayment(bookingId: string, userId: string) {
         !booking.holdUntil || booking.holdUntil <= new Date() || booking.depositInPaisa < 100) return null;
 
     const title = `পপ-আপ অগ্রিম · ${slot.title}`;
+    const amountPaisa = booking.depositInPaisa + booking.gatewayFeeInPaisa;
     const orderId = booking.paymentOrderId ?? randomUUID();
     if (!booking.paymentOrderId) {
       await tx.insert(paymentOrders).values({
-        id: orderId, userId, kind: "popup", title, amountPaisa: booking.depositInPaisa,
+        id: orderId, userId, kind: "popup", title, amountPaisa,
       });
       await tx.update(popupBookings).set({ paymentOrderId: orderId }).where(owner);
     }
-    return { orderId, phone: booking.phone, amountPaisa: booking.depositInPaisa, expiry: booking.holdUntil };
+    return { orderId, phone: booking.phone, amountPaisa, expiry: booking.holdUntil };
   });
 }
 
 export async function settlePopupOrder(id: string, status: "paid" | "expired") {
   return getDatabase().transaction(async tx => {
     const [order] = await tx.select().from(paymentOrders).where(eq(paymentOrders.id, id)).for("update");
-    if (order?.kind !== "popup") return false;
-    if (order.status === status) return true;
-    if (order.status !== "pending") return false;
-    const [updated] = await tx.update(popupBookings).set({
-      status: status === "paid" ? "confirmed" : "expired", updatedAt: new Date(),
-    }).where(and(
-      eq(popupBookings.paymentOrderId, id),
-      eq(popupBookings.userId, order.userId),
-      eq(popupBookings.depositInPaisa, order.amountPaisa),
-      eq(popupBookings.status, "awaiting_deposit"),
-    )).returning({ id: popupBookings.id });
-    if (!updated) return false;
+    if (order?.kind !== "popup") return null;
+    const [item] = await tx.select({ booking: popupBookings, startsAt: popupSlots.startsAt, active: popupSlots.active })
+      .from(popupBookings).innerJoin(popupSlots, eq(popupSlots.id, popupBookings.slotId))
+      .where(and(eq(popupBookings.paymentOrderId, id), eq(popupBookings.userId, order.userId)))
+      .for("update", { of: popupBookings });
+    if (!item || item.booking.depositInPaisa + item.booking.gatewayFeeInPaisa !== order.amountPaisa) return null;
+    const { booking } = item;
+    if (order.status === status) return booking.id;
+    const late = booking.approvalRequired && status === "paid" &&
+      (booking.status === "cancelled" || booking.status === "expired" || item.startsAt <= new Date() || !item.active);
+    if (order.status !== "pending" && !(late && order.status === "expired")) return null;
+    if (booking.status !== "awaiting_deposit" && !late && !(status === "expired" && booking.status === "cancelled")) return null;
+    const next = status === "expired" || late ? (booking.status === "cancelled" ? "cancelled" : "expired") :
+      booking.approvalRequired ? "pending_approval" : "confirmed";
+    await tx.update(popupBookings).set({ status: next, updatedAt: new Date() }).where(eq(popupBookings.id, booking.id));
     await tx.update(paymentOrders).set({
       status, ...(status === "paid" ? { paidAt: new Date() } : {}),
     }).where(eq(paymentOrders.id, id));
-    return true;
+    if (late) await queuePopupRefund(tx, booking.id, id, order.amountPaisa, "late_payment");
+    if (next === "pending_approval") await queuePopupNotice(tx, booking.id, "request");
+    return booking.id;
   });
 }
 

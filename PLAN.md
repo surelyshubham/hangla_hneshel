@@ -84,6 +84,8 @@ Provision PostgreSQL and Node.js app on Hostinger; restrict database networking;
 
 Scope and design the restaurant directory after the magazine storefront is operating; do not mix it into the first launch.
 
+The [customer journey fix plan](docs/superpowers/plans/2026-12-13-popup-booking-approval.md) covers the catalogue, reader, loading, and subscription findings from both recordings, along with pop-up approval, deposits, refunds, and booking emails in sandbox.
+
 ## Decisions deliberately deferred
 
 - Final subscription plan/pricing and included-issue rules.
