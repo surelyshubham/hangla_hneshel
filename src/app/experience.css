@@ -134,6 +134,13 @@
 .registration-consent input { width: 1.2rem; height: 1.2rem; margin: .2rem 0 0; accent-color: var(--ink); }
 .registration-consent label { cursor: pointer; }
 .verification-resend { margin-top: 1rem; }
+.content-form .form-check { display: flex; align-items: center; gap: .6rem; }
+.form-check input { width: 1.1rem; height: 1.1rem; accent-color: var(--ink); }
+.table-scroll { overflow-x: auto; }
+.table-detail { display: block; }
+.report-filters { display: flex; align-items: end; flex-wrap: wrap; gap: .75rem; }
+.report-filters label { display: grid; gap: .25rem; }
+.report-filters input, .report-filters select { max-width: 100%; padding: .45rem .6rem; font: inherit; }
 .loading-shell { padding-block: 2rem; }
 .route-recovery { max-width: 42rem; min-height: 6rem; color: var(--ink); }
 .route-recovery p { margin: .75rem 0; }

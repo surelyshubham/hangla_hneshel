@@ -24,7 +24,7 @@ export async function sendSandboxBookingEmail(email: string, subject: string, te
   return data.messageId;
 }
 
-export async function sendIssueReceiptEmail(orderId: string, email: string, subject: string, textContent: string) {
+export async function sendIssueReceiptEmail(orderId: string, email: string, subject: string, textContent: string, sandbox = process.env.ISSUE_RECEIPT_EMAIL_SANDBOX === "true") {
   const apiKey = process.env.BREVO_API_KEY;
   const sender = process.env.BREVO_SENDER_EMAIL;
   if (!apiKey || !sender) throw new Error("Receipt email is unavailable");
@@ -34,7 +34,7 @@ export async function sendIssueReceiptEmail(orderId: string, email: string, subj
     body: JSON.stringify({
       sender: { email: sender, name: "হ্যাংলা হেঁশেল" },
       to: [{ email }], subject, textContent,
-      headers: { idempotencyKey: orderId, ...(process.env.ISSUE_RECEIPT_EMAIL_SANDBOX === "true" ? { "X-Sib-Sandbox": "drop" } : {}) },
+      headers: { idempotencyKey: orderId, ...(sandbox ? { "X-Sib-Sandbox": "drop" } : {}) },
     }),
   });
   const payload = await result.json();

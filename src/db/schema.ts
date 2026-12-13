@@ -1,4 +1,5 @@
 import {
+  type AnyPgColumn,
   bigint,
   boolean,
   index,
@@ -95,11 +96,13 @@ export const subscriptions = pgTable("subscriptions", {
   startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
   endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
   revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  sourceOrderId: uuid("source_order_id").unique().references((): AnyPgColumn => paymentOrders.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 export const subscriptionPlans = pgTable("subscription_plans", {
   id: uuid("id").defaultRandom().primaryKey(),
   title: varchar("title", { length: 120 }).notNull(),
+  format: varchar("format", { length: 8, enum: ["online", "print"] }).notNull().default("online"),
   durationMonths: integer("duration_months").notNull(),
   priceInPaisa: integer("price_in_paisa").notNull(),
   active: boolean("active").notNull().default(false),
@@ -114,14 +117,34 @@ export const paymentOrders = pgTable("payment_orders", {
   planId: uuid("plan_id").references(() => subscriptionPlans.id),
   title: varchar("title",{length:200}).notNull(),
   durationMonths: integer("duration_months"),
+  environment: varchar("environment", { length: 12, enum: ["sandbox", "production"] }),
   amountPaisa: integer("amount_paisa").notNull(),
   status: varchar("status",{length:20}).notNull().default("pending"),
   paidAt: timestamp("paid_at",{withTimezone:true}),
   createdAt: timestamp("created_at",{withTimezone:true}).notNull().defaultNow(),
 }, table => [
-  check("payment_orders_has_owner", sql`${table.userId} is not null or (${table.kind} = 'issue' and ${table.guestEmail} is not null)`),
+  check("payment_orders_has_owner", sql`${table.userId} is not null or (${table.kind} in ('issue', 'print_plan') and ${table.guestEmail} is not null)`),
+  check("print_order_is_guest", sql`${table.kind} <> 'print_plan' or (${table.userId} is null and ${table.planId} is not null and ${table.durationMonths} is not null and ${table.durationMonths} = 12)`),
   index("payment_orders_guest_email_idx").on(table.guestEmail).where(sql`${table.userId} is null and ${table.status} = 'paid'`),
 ]);
+export const printDeliveries = pgTable("print_deliveries", {
+  orderId: uuid("order_id").primaryKey().references(() => paymentOrders.id, { onDelete: "cascade" }),
+  recipient: varchar("recipient", { length: 120 }).notNull(),
+  phone: varchar("phone", { length: 10 }).notNull(),
+  address: varchar("address", { length: 300 }).notNull(),
+  city: varchar("city", { length: 100 }).notNull(),
+  state: varchar("state", { length: 100 }).notNull(),
+  pin: varchar("pin", { length: 6 }).notNull(),
+});
+export const printDispatches = pgTable("print_dispatches", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  orderId: uuid("order_id").notNull().references(() => printDeliveries.orderId, { onDelete: "cascade" }),
+  issueTitle: varchar("issue_title", { length: 160 }).notNull(),
+  tracking: varchar("tracking", { length: 100 }).notNull().default(""),
+  dispatchedAt: timestamp("dispatched_at", { withTimezone: true }).notNull().defaultNow(),
+  notifiedAt: timestamp("notified_at", { withTimezone: true }),
+  lastAttemptAt: timestamp("last_attempt_at", { withTimezone: true }),
+}, table => [uniqueIndex("print_dispatches_order_issue_key").on(table.orderId, sql`lower(${table.issueTitle})`)]);
 export const issuePaymentReceipts = pgTable("issue_payment_receipts", {
   orderId: uuid("order_id").primaryKey().references(() => paymentOrders.id, { onDelete: "cascade" }),
   recipient: varchar("recipient", { length: 320 }).notNull(),
@@ -131,6 +154,22 @@ export const issuePaymentReceipts = pgTable("issue_payment_receipts", {
   acceptedAt: timestamp("accepted_at", { withTimezone: true }),
   providerId: text("provider_id"),
 });
+export const issueReleases = pgTable("issue_releases", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  issueId: uuid("issue_id").notNull().references(() => issues.id, { onDelete: "cascade" }),
+  pdfDigest: varchar("pdf_digest", { length: 64 }).notNull(),
+  kind: varchar("kind", { length: 12, enum: ["first", "revision", "baseline"] }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, table => [uniqueIndex("issue_releases_pdf_key").on(table.issueId, table.pdfDigest)]);
+
+export const issueReleaseNotices = pgTable("issue_release_notices", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  releaseId: uuid("release_id").notNull().references(() => issueReleases.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull().references(() => authUser.id, { onDelete: "cascade" }),
+  lastAttemptAt: timestamp("last_attempt_at", { withTimezone: true }),
+  acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+  skippedAt: timestamp("skipped_at", { withTimezone: true }),
+}, table => [uniqueIndex("issue_release_notices_reader_key").on(table.releaseId, table.userId)]);
 export const issueCovers = pgTable("issue_covers", {
   issueId: uuid("issue_id").primaryKey().references(() => issues.id, { onDelete: "cascade" }),
   imageData: bytea("image_data").notNull(),

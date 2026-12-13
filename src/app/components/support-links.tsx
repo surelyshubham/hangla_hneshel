@@ -5,7 +5,7 @@ const links = [
   { href: "/terms-and-conditions", label: "শর্তাবলি" },
   { href: "/privacy-policy", label: "গোপনীয়তা নীতি" },
   { href: "/refund-and-cancellation", label: "ফেরত ও বাতিল নীতি" },
-  { href: "/shipping-and-delivery", label: "ডিজিটাল ডেলিভারি নীতি" },
+  { href: "/shipping-and-delivery", label: "ম্যাগাজিন সরবরাহ নীতি" },
 ];
 
 export default function SupportLinks({ label }: { label: string }) {

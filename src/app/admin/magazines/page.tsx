@@ -1,7 +1,7 @@
 import { desc } from "drizzle-orm";
 import { magazines } from "@/db/schema";
 import { getDatabase } from "@/lib/database";
-import ContentForm from "../content-form";
+import ContentForm, { MagazineDetailsForm } from "../content-form";
 import { requireRole } from "@/lib/authorization";
 import MagazineStatusForm from "./magazine-status-form";
 
@@ -9,5 +9,13 @@ export const dynamic = "force-dynamic";
 export default async function MagazinesAdmin() {
   await requireRole(["administrator"]);
   const items = await getDatabase().select().from(magazines).orderBy(desc(magazines.createdAt));
-  return <><div className="panel-head"><div><h2>ম্যাগাজিন</h2><span className="muted">নতুন ম্যাগাজিন তৈরি ও প্রকাশ করুন</span></div></div><div className="panel"><h2>ম্যাগাজিন যোগ করুন</h2><ContentForm type="magazine" /></div><div className="panel"><h2>আপনার ম্যাগাজিন</h2>{items.length ? <ul className="content-list">{items.map(item=><li key={item.id}><div><strong>{item.title}</strong><div className="muted">{item.status === "published" ? "প্রকাশিত" : "খসড়া"}</div></div><MagazineStatusForm id={item.id} status={item.status}/></li>)}</ul> : <p className="muted">এখনো ম্যাগাজিন যোগ করা হয়নি।</p>}</div></>;
+  return <><h2>ম্যাগাজিন</h2>
+    <div className="panel table-scroll"><table className="table" aria-label="ম্যাগাজিন পরিচালনা">
+      <thead><tr><th scope="col">ম্যাগাজিন</th><th scope="col">অবস্থা</th><th scope="col">পদক্ষেপ</th></tr></thead>
+      <tbody>{items.map(item => <tr key={item.id}><th scope="row">{item.title}</th><td>{item.status === "published" ? "প্রকাশিত" : "খসড়া"}</td>
+        <td><details><summary className="text-link">তথ্য সম্পাদনা</summary><MagazineDetailsForm magazine={item} /></details>
+          <MagazineStatusForm id={item.id} status={item.status} /></td></tr>)}</tbody>
+    </table>{!items.length && <p>এখনো ম্যাগাজিন যোগ করা হয়নি।</p>}</div>
+    <details className="panel"><summary>নতুন ম্যাগাজিন যোগ করুন</summary><ContentForm type="magazine" /></details>
+  </>;
 }

@@ -1,42 +1,46 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, gte } from "drizzle-orm";
 import Link from "@/app/components/pending-link";
 import AdSlot from "@/app/components/ad-slot";
 import PublicHeader from "@/app/components/public-header";
 import SiteFooter from "@/app/components/site-footer";
 import { subscriptionPlans } from "@/db/schema";
-import { getProductCheckoutAccess } from "@/lib/authorization";
+import { printCheckoutEnabled, productCheckoutConfigured } from "@/lib/cashfree";
 import { getDatabase } from "@/lib/database";
-import { publishedIssues } from "@/lib/issue-queries";
-import { productCheckoutMessage } from "@/lib/payment-rules";
+import { subscriptionFormatLabel, validSubscriptionTerm } from "@/lib/subscription-rules";
 
 export const dynamic = "force-dynamic";
 
 export default async function SubscribePage() {
-  const [plans, checkout, previews] = await Promise.all([
-    getDatabase().select().from(subscriptionPlans).where(eq(subscriptionPlans.active,true)).orderBy(asc(subscriptionPlans.durationMonths)),
-    getProductCheckoutAccess("plan"),
-    publishedIssues(1),
-  ]);
-  const canBuy = checkout === "ready" || checkout === "sign-in";
+  const plans = (await getDatabase().select().from(subscriptionPlans)
+    .where(and(eq(subscriptionPlans.active, true), gte(subscriptionPlans.priceInPaisa, 100)))
+    .orderBy(asc(subscriptionPlans.durationMonths)))
+    .filter(plan => validSubscriptionTerm(plan.format, plan.durationMonths));
+  const onlineCheckout = productCheckoutConfigured("plan");
+  const printCheckout = printCheckoutEnabled();
   const number = new Intl.NumberFormat("bn-IN");
   const amount = new Intl.NumberFormat("bn-IN", { style: "currency", currency: "INR" });
-  return <><PublicHeader/><main className="shell section">
+  return <><PublicHeader /><main className="shell section">
     <Link className="text-link" href="/">← হোমে ফিরুন</Link>
     <div className="page-intro">
       <h1 className="section-title">সাবস্ক্রিপশন</h1>
-      {canBuy
-        ? <p>সদস্যপদ সক্রিয় থাকলে প্রকাশিত প্রিমিয়াম সংখ্যা পড়ুন। মেয়াদ শেষে স্বয়ংক্রিয়ভাবে নবায়ন হয় না।</p>
-        : <p>{checkout === "closed" ? "সাবস্ক্রিপশন কেনা এখনো চালু হয়নি।" : productCheckoutMessage[checkout]}</p>}
+      <p>অনলাইনে পড়ুন অথবা ডাকযোগে ছাপা ম্যাগাজিন পান।</p>
+      {process.env.CASHFREE_ENV === "sandbox" && (onlineCheckout || printCheckout) && <p>এখন পরীক্ষামূলক পেমেন্ট চালু আছে।</p>}
     </div>
-    <div className="cards">{plans.map(plan=><article className="feature-card" key={plan.id}>
-      <h2>{plan.title}</h2>
-      <p>{number.format(plan.durationMonths)} মাস · {amount.format(plan.priceInPaisa / 100)}</p>
-      {canBuy && <Link className="btn dark" href={`/checkout/plan/${plan.id}`}>প্ল্যান বেছে নিন</Link>}
-    </article>)}</div>
+    <div className="cards">{plans.map(plan => {
+      const print = plan.format === "print";
+      const canBuy = print ? printCheckout : onlineCheckout;
+      return <article className="feature-card" key={plan.id}>
+        <span className="eyebrow">{subscriptionFormatLabel(plan.format)}</span>
+        <h2>{plan.title}</h2>
+        <p>{number.format(plan.durationMonths)} মাস · <strong>{amount.format(plan.priceInPaisa / 100)}</strong></p>
+        <p>{print ? "জিএসটি ও ডাক খরচসহ। ভারতে ডাকযোগে ছাপা কপি পাবেন।" : "জিএসটি সহ। মেয়াদ চলাকালীন আমার সংগ্রহে প্রিমিয়াম সংখ্যা পড়ুন।"}</p>
+        {canBuy ? <Link className="btn dark" href={`/checkout/${print ? "print_plan" : "plan"}/${plan.id}`}>
+          {print ? "ছাপা প্ল্যান কিনুন" : "অনলাইন প্ল্যান কিনুন"}
+        </Link> : <p>এই প্ল্যানের পেমেন্ট এখনো চালু হয়নি।</p>}
+      </article>;
+    })}</div>
     {!plans.length && <p>প্ল্যান শীঘ্রই আসছে।</p>}
-    {!canBuy && <p><Link className="btn dark" href={previews.length ? "/magazines" : "/reader"}>
-      {previews.length ? "সংখ্যা ও প্রিভিউ দেখুন →" : "রিডারের নমুনা দেখুন →"}
-    </Link></p>}
+    <p><Link className="text-link" href="/magazines">সংখ্যা ও বিনামূল্যের প্রিভিউ দেখুন →</Link></p>
     <AdSlot className="ad-spaced" />
-  </main><SiteFooter/></>;
+  </main><SiteFooter /></>;
 }

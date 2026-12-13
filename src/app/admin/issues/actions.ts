@@ -3,6 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, lt, sql } from "drizzle-orm";
 import { revalidatePath, revalidateTag } from "next/cache";
+import { after } from "next/server";
 import { issueCovers, issuePdfs, issues, magazines, pdfUploadChunks, pdfUploads } from "@/db/schema";
 import { getDatabase } from "@/lib/database";
 import { requireRole } from "@/lib/authorization";
@@ -11,6 +12,7 @@ import { MAX_PDF_BYTES, PDF_CHUNK_BYTES, validPdfHeader } from "@/lib/reader-rul
 import { prepareAdminImage } from "@/lib/admin-image";
 import { parseRupees } from "@/lib/price-rules";
 import { publishedIssuesTag } from "@/lib/issue-queries";
+import { dispatchIssueReleases, queueIssueRelease } from "@/lib/issue-notices";
 
 const validId = (id: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
 const invalidDetails = "সঠিক ম্যাগাজিন, নাম, সংখ্যা, মূল্য ও প্রিভিউ সীমা লিখুন।";
@@ -123,28 +125,33 @@ export async function finishPdfUpload(form: FormData): Promise<Result> {
   const user = await requireRole(["administrator"]);
   const uploadId = String(form.get("uploadId") ?? "");
   const fields = issueFields(form);
-  if (!fields || !validId(uploadId)) return { error: invalidDetails };
+  const requestedPublish = form.get("status") === "published";
+  if (!fields || (uploadId && !validId(uploadId))) return { error: invalidDetails };
+  if (requestedPublish && !uploadId) return { error: "প্রকাশের আগে একটি PDF দিন।" };
   const { preview, ...values } = fields;
   try {
-    const upload = await readUpload(uploadId, user.id);
-    if ("error" in upload) return upload;
-    const previewPageCount = Math.min(preview, upload.pageCount);
-    if (!priceIsValid(fields, previewPageCount, upload.pageCount)) return { error: "মূল্য রাখতে প্রিমিয়াম বেছে নিন এবং কিছু পৃষ্ঠা লক রাখুন।" };
+    const upload = uploadId ? await readUpload(uploadId, user.id) : null;
+    if (upload && "error" in upload) return upload;
+    const previewPageCount = upload ? Math.min(preview, upload.pageCount) : preview;
+    if (upload && !priceIsValid(fields, previewPageCount, upload.pageCount)) return { error: "মূল্য রাখতে প্রিমিয়াম বেছে নিন এবং কিছু পৃষ্ঠা লক রাখুন।" };
     const result = await getDatabase().transaction(async tx => {
       const [parent] = await tx.select({ status: magazines.status }).from(magazines).where(eq(magazines.id, fields.magazineId)).for("share");
       if (!parent) return { error: "ম্যাগাজিনটি পাওয়া যায়নি।" };
-      const requestedPublish = form.get("status") === "published";
       const published = requestedPublish && parent.status === "published";
-      await claimUpload(tx, uploadId, user.id);
+      if (upload) await claimUpload(tx, uploadId, user.id);
       const [issue] = await tx.insert(issues).values({
-        ...values, slug: `issue-${randomUUID()}`, previewPageCount, pageCount: upload.pageCount,
+        ...values, slug: `issue-${randomUUID()}`, previewPageCount, pageCount: upload?.pageCount ?? 0,
         status: published ? "published" : "draft", publishedAt: published ? new Date() : null,
       }).returning({ id: issues.id });
-      await tx.insert(issuePdfs).values({ issueId: issue.id, data: upload.data });
-      return { issueId: issue.id, message: published ? "সংখ্যা প্রকাশিত হয়েছে।"
+      if (upload) await tx.insert(issuePdfs).values({ issueId: issue.id, data: upload.data });
+      const notify = published && await queueIssueRelease(tx, issue.id, "first");
+      return { issueId: issue.id, notify, message: published ? "সংখ্যা প্রকাশিত হয়েছে।"
         : requestedPublish ? "খসড়া সংরক্ষিত হয়েছে। প্রকাশ করতে আগে ম্যাগাজিনটি প্রকাশ করুন।" : "খসড়া সংরক্ষিত হয়েছে।" };
     });
-    if (result.issueId) refreshIssuePages(result.issueId);
+    if (result.issueId) {
+      refreshIssuePages(result.issueId);
+      if (result.notify) { const id = result.issueId; after(() => dispatchIssueReleases(id)); }
+    }
     return result;
   } catch { return { error: "সংখ্যাটি সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।" }; }
 }
@@ -155,32 +162,35 @@ export async function changeIssueStatus(_state: { message: string }, form: FormD
   const status = form.get("status") === "published" ? "published" : "draft";
   if (!validId(id)) return { message: "সংখ্যাটি পাওয়া যায়নি।" };
   try {
-    const db = getDatabase();
-    if (status === "published") {
-      const [row] = await db.select({ magazineStatus: magazines.status, pageCount: issues.pageCount,
-        hasPdf: sql<boolean>`exists (select 1 from ${issuePdfs} where ${issuePdfs.issueId} = ${issues.id})` })
-        .from(issues).innerJoin(magazines, eq(issues.magazineId, magazines.id)).where(eq(issues.id, id)).limit(1);
-      if (!row?.hasPdf || !row.pageCount) return { message: "প্রকাশের আগে একটি PDF সংরক্ষণ করুন।" };
-      if (row.magazineStatus !== "published") return { message: "প্রথমে মূল ম্যাগাজিনটি প্রকাশ করুন।" };
-    }
-    const [updated] = await db.update(issues).set({ status, publishedAt: status === "published" ? new Date() : null })
-      .where(eq(issues.id, id)).returning({ id: issues.id });
-    if (!updated) return { message: "সংখ্যাটি পাওয়া যায়নি।" };
-    refreshIssuePages(id);
-    return { message: status === "published" ? "সংখ্যা প্রকাশিত হয়েছে।" : "সংখ্যা খসড়ায় রাখা হয়েছে।" };
+    const result = await getDatabase().transaction(async tx => {
+      if (status === "published") {
+        const [row] = await tx.select({ magazineStatus: magazines.status, pageCount: issues.pageCount, preview: issues.previewPageCount,
+          price: issues.priceInPaisa, premium: issues.isPremium,
+          hasPdf: sql<boolean>`exists (select 1 from ${issuePdfs} where ${issuePdfs.issueId} = ${issues.id})` })
+          .from(issues).innerJoin(magazines, eq(issues.magazineId, magazines.id)).where(eq(issues.id, id)).for("update", { of: issues }).limit(1);
+        if (!row?.hasPdf || !row.pageCount) return { message: "প্রকাশের আগে একটি PDF সংরক্ষণ করুন।" };
+        if (row.magazineStatus !== "published") return { message: "প্রথমে মূল ম্যাগাজিনটি প্রকাশ করুন।" };
+        if (row.price > 0 && (!row.premium || row.preview >= row.pageCount)) return { message: "মূল্য রাখতে প্রিমিয়াম বেছে নিন এবং কিছু পৃষ্ঠা লক রাখুন।" };
+      }
+      const [updated] = await tx.update(issues).set({ status, publishedAt: status === "published" ? new Date() : null })
+        .where(eq(issues.id, id)).returning({ id: issues.id });
+      if (!updated) return { message: "সংখ্যাটি পাওয়া যায়নি।" };
+      const notify = status === "published" && await queueIssueRelease(tx, id, "first");
+      return { updated: true, notify, message: status === "published" ? "সংখ্যা প্রকাশিত হয়েছে।" : "সংখ্যা খসড়ায় রাখা হয়েছে।" };
+    });
+    if (result.updated) refreshIssuePages(id);
+    if (result.notify) after(() => dispatchIssueReleases(id));
+    return { message: result.message };
   } catch { return { message: "অবস্থা পরিবর্তন করা যায়নি।" }; }
 }
 
 export async function updateIssueSettings(form: FormData): Promise<Result> {
-  const user = await requireRole(["administrator"]);
+  await requireRole(["administrator"]);
   const id = String(form.get("id") ?? "");
-  const uploadId = String(form.get("uploadId") ?? "");
   const fields = issueFields(form);
-  if (!fields || !validId(id) || (uploadId && !validId(uploadId))) return { error: invalidDetails };
+  if (!fields || !validId(id)) return { error: invalidDetails };
   const { preview, ...values } = fields;
   try {
-    const upload = uploadId ? await readUpload(uploadId, user.id) : null;
-    if (upload && "error" in upload) return upload;
     const result = await getDatabase().transaction(async tx => {
       const [issue] = await tx.select({ pageCount: issues.pageCount, status: issues.status, magazineId: issues.magazineId })
         .from(issues).where(eq(issues.id, id)).for("update");
@@ -189,20 +199,45 @@ export async function updateIssueSettings(form: FormData): Promise<Result> {
         const [parent] = await tx.select({ status: magazines.status }).from(magazines).where(eq(magazines.id, fields.magazineId)).for("share");
         if (parent?.status !== "published") return { error: "প্রকাশিত সংখ্যা সরাতে একটি প্রকাশিত ম্যাগাজিন বেছে নিন।" };
       }
-      const pageCount = upload?.pageCount ?? issue.pageCount;
-      if (!pageCount) return { error: "সংরক্ষণের জন্য একটি PDF দিন।" };
-      if (!upload && preview > pageCount) return { error: "প্রিভিউ পৃষ্ঠা মোট পৃষ্ঠার বেশি হতে পারে না।" };
-      const previewPageCount = Math.min(preview, pageCount);
-      if (!priceIsValid(fields, previewPageCount, pageCount)) return { error: "মূল্য রাখতে প্রিমিয়াম বেছে নিন এবং কিছু পৃষ্ঠা লক রাখুন।" };
-      if (upload) {
-        await claimUpload(tx, uploadId, user.id);
-        await tx.insert(issuePdfs).values({ issueId: id, data: upload.data })
-          .onConflictDoUpdate({ target: issuePdfs.issueId, set: { data: upload.data } });
-      }
-      await tx.update(issues).set({ ...values, pageCount, previewPageCount }).where(eq(issues.id, id));
-      return { issueId: id, message: upload ? "তথ্য ও নতুন PDF সংরক্ষিত হয়েছে।" : "সংখ্যার তথ্য সংরক্ষিত হয়েছে।" };
+      if (issue.pageCount && preview > issue.pageCount) return { error: "প্রিভিউ পৃষ্ঠা মোট পৃষ্ঠার বেশি হতে পারে না।" };
+      if ((issue.pageCount || issue.status === "published") && !priceIsValid(fields, preview, issue.pageCount)) return { error: "মূল্য রাখতে প্রিমিয়াম বেছে নিন এবং কিছু পৃষ্ঠা লক রাখুন।" };
+      await tx.update(issues).set({ ...values, previewPageCount: preview }).where(eq(issues.id, id));
+      return { issueId: id, message: "সংখ্যার তথ্য সংরক্ষিত হয়েছে।" };
     });
     if (result.issueId) refreshIssuePages(id);
     return result;
   } catch { return { error: "সংখ্যাটি সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।" }; }
+}
+
+export async function replaceIssuePdf(form: FormData): Promise<Result> {
+  const user = await requireRole(["administrator"]);
+  const id = String(form.get("id") ?? "");
+  const uploadId = String(form.get("uploadId") ?? "");
+  if (!validId(id) || !validId(uploadId)) return { error: "সঠিক PDF নির্বাচন করুন।" };
+  try {
+    const upload = await readUpload(uploadId, user.id);
+    if ("error" in upload) return upload;
+    const result = await getDatabase().transaction(async tx => {
+      const [issue] = await tx.select({ preview: issues.previewPageCount, price: issues.priceInPaisa, premium: issues.isPremium })
+        .from(issues).where(eq(issues.id, id)).for("update").limit(1);
+      if (!issue) return { error: "সংখ্যাটি পাওয়া যায়নি।" };
+      const previewPageCount = Math.min(issue.preview, upload.pageCount);
+      if (issue.price > 0 && (!issue.premium || previewPageCount >= upload.pageCount)) return { error: "মূল্য রাখতে নতুন PDF-এ কিছু পৃষ্ঠা লক থাকতে হবে। আগে প্রিভিউ সীমা বদলান।" };
+      await claimUpload(tx, uploadId, user.id);
+      await tx.insert(issuePdfs).values({ issueId: id, data: upload.data }).onConflictDoUpdate({ target: issuePdfs.issueId, set: { data: upload.data } });
+      await tx.update(issues).set({ pageCount: upload.pageCount, previewPageCount }).where(eq(issues.id, id));
+      return { issueId: id, message: "নতুন PDF সংরক্ষিত হয়েছে।" };
+    });
+    if (result.issueId) refreshIssuePages(id);
+    return result;
+  } catch { return { error: "PDF বদলানো যায়নি। আবার চেষ্টা করুন।" }; }
+}
+
+export async function sendIssueUpdate(_state: { message: string }, form: FormData) {
+  await requireRole(["administrator"]);
+  const id = String(form.get("id") ?? "");
+  if (!validId(id)) return { message: "সংখ্যাটি পাওয়া যায়নি।" };
+  const queued = await getDatabase().transaction(tx => queueIssueRelease(tx, id, "revision"));
+  after(() => dispatchIssueReleases(id));
+  return { message: queued ? "সংশোধিত সংখ্যার বার্তা পাঠানোর জন্য রাখা হয়েছে।" : "নতুন PDF নেই। অপেক্ষমাণ বার্তা আবার পাঠানোর চেষ্টা হবে।" };
 }

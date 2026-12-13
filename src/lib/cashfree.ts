@@ -19,8 +19,17 @@ export function cashfreeTesterAllowed(email: string) {
   return testers.length === 0 || testers.includes(email.trim().toLowerCase());
 }
 
-export function productCheckoutConfigured(kind: "issue" | "plan") {
-  return cashfreeConfigured() && (kind === "issue" || process.env.ENABLE_CASHFREE_SUBSCRIPTIONS !== "false");
+export function paymentEnvironment(): "sandbox" | "production" | null {
+  const value = process.env.CASHFREE_ENV;
+  return value === "sandbox" || value === "production" ? value : null;
+}
+
+export function productCheckoutConfigured(kind: "issue" | "plan" | "print_plan") {
+  return cashfreeConfigured() && (kind === "issue" || process.env.ENABLE_CASHFREE_SUBSCRIPTIONS === "true");
+}
+
+export function printCheckoutEnabled() {
+  return productCheckoutConfigured("print_plan") && Boolean(process.env.BETTER_AUTH_SECRET);
 }
 
 export function guestIssueCheckoutEnabled() {
@@ -33,7 +42,7 @@ export type ProductCheckoutAccess = "ready" | "sign-in" | "restricted" | "verify
 export function productCheckoutAccess(kind: "issue" | "plan", reader?: { email: string; emailVerified: boolean }): ProductCheckoutAccess {
   if (!productCheckoutConfigured(kind)) return "closed";
   if (!reader) return "sign-in";
-  if (!cashfreeTesterAllowed(reader.email)) return "restricted";
+  if (kind === "issue" && !cashfreeTesterAllowed(reader.email)) return "restricted";
   return reader.emailVerified ? "ready" : "verify";
 }
 

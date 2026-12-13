@@ -2,7 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { paymentOrders, popupBookings, popupSlots } from "@/db/schema";
-import { CashfreeRequestError, cashfreeRequest } from "@/lib/cashfree";
+import { CashfreeRequestError, cashfreeRequest, paymentEnvironment } from "@/lib/cashfree";
 import { getDatabase } from "@/lib/database";
 import { matchesPaidOrder } from "@/lib/payment-rules";
 import { lockPopupReader } from "@/lib/popup-data";
@@ -27,7 +27,7 @@ export async function preparePopupPayment(bookingId: string, userId: string) {
     const orderId = booking.paymentOrderId ?? randomUUID();
     if (!booking.paymentOrderId) {
       await tx.insert(paymentOrders).values({
-        id: orderId, userId, kind: "popup", title, amountPaisa,
+        id: orderId, userId, kind: "popup", title, amountPaisa, environment: paymentEnvironment(),
       });
       await tx.update(popupBookings).set({ paymentOrderId: orderId }).where(owner);
     }

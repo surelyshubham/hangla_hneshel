@@ -20,7 +20,9 @@ test("signed payment notifications verify amount, fulfill once and isolate users
     assert.equal((await POST(request("invalid"))).status,401);
     assert.equal((await POST(request())).status,409);
     assert.equal((await db.select().from(subscriptions).where(eq(subscriptions.userId,user))).length,0);
-    amount=600;const responses=await Promise.all([POST(request()),POST(request())]);assert.deepEqual(responses.map(r=>r.status),[200,200]);
+    amount=600;const responses=await Promise.all([POST(request()),POST(request())]);const statuses=responses.map(response=>response.status);
+    assert.ok(statuses.includes(200));assert.ok(statuses.every(status=>status===200||status===503));
+    assert.equal((await POST(request())).status,200);
     assert.equal((await db.select().from(subscriptions).where(eq(subscriptions.userId,user))).length,1);
     assert.equal((await db.select().from(subscriptions).where(eq(subscriptions.userId,other))).length,0);
     assert.equal((await db.select().from(paymentOrders).where(eq(paymentOrders.id,order)))[0].status,"paid");

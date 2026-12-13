@@ -1,11 +1,12 @@
 import "server-only";
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
-import { and, eq, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { authRateLimit } from "@/db/auth-schema";
-import { issueEntitlements, paymentOrders } from "@/db/schema";
-import { cashfreeRequest } from "@/lib/cashfree";
+import { issueEntitlements, paymentOrders, printDeliveries } from "@/db/schema";
+import { cashfreeRequest, paymentEnvironment } from "@/lib/cashfree";
 import { getDatabase } from "@/lib/database";
+import type { DeliveryAddress } from "@/lib/subscription-rules";
 
 export function guestCheckoutEmail(value: unknown) {
   const email = typeof value === "string" ? value.trim().toLowerCase() : "";
@@ -40,19 +41,37 @@ export async function allowGuestCheckoutAttempt(headers: Headers) {
   return Boolean(bucket);
 }
 
-export async function startGuestIssueOrder(issue: { id: string; title: string; priceInPaisa: number }, input: {
+type GuestContact = {
   email: string; phone: string; attemptId: string; origin: string;
-}) {
-  const key = signature("guest-issue-order", input.attemptId, issue.id, input.email, input.phone).digest("hex");
+};
+type Product = { id: string; title: string; priceInPaisa: number };
+
+export function startGuestIssueOrder(issue: Product, contact: GuestContact) {
+  return startGuestOrder(issue, contact);
+}
+
+export function startPrintOrder(plan: Product, contact: GuestContact, delivery: DeliveryAddress) {
+  return startGuestOrder(plan, contact, delivery);
+}
+
+async function startGuestOrder(product: Product, input: GuestContact, delivery?: DeliveryAddress) {
+  const fields = [input.attemptId, product.id, input.email, input.phone];
+  if (delivery) fields.push(JSON.stringify(delivery));
+  const key = signature(delivery ? "guest-print-plan-order" : "guest-issue-order", ...fields).digest("hex");
   const id = `${key.slice(0, 8)}-${key.slice(8, 12)}-4${key.slice(13, 16)}-8${key.slice(17, 20)}-${key.slice(20, 32)}`;
   const db = getDatabase();
-  await db.insert(paymentOrders).values({
-    id, kind: "issue", issueId: issue.id, title: issue.title, amountPaisa: issue.priceInPaisa, guestEmail: input.email,
-  }).onConflictDoNothing();
+  await db.transaction(async tx => {
+    const [created] = await tx.insert(paymentOrders).values({
+      id, kind: delivery ? "print_plan" : "issue", issueId: delivery ? null : product.id, planId: delivery ? product.id : null,
+      durationMonths: delivery ? 12 : null, title: product.title, amountPaisa: product.priceInPaisa, guestEmail: input.email,
+      environment: paymentEnvironment(),
+    }).onConflictDoNothing().returning({ id: paymentOrders.id });
+    if (created && delivery) await tx.insert(printDeliveries).values({ orderId: id, phone: input.phone, ...delivery });
+  });
   const [order] = await db.select({ status: paymentOrders.status, amount: paymentOrders.amountPaisa, created: paymentOrders.createdAt })
     .from(paymentOrders).where(eq(paymentOrders.id, id)).limit(1);
   const redirectTo = `/checkout/receipt/${id}?key=${receiptKey(id)}`;
-  if (!order || order.status !== "pending" || order.amount !== issue.priceInPaisa) return { redirectTo };
+  if (!order || order.status !== "pending" || order.amount !== product.priceInPaisa) return { redirectTo };
 
   const expiry = new Date(order.created.getTime() + 30 * 60 * 1000);
   if (expiry.getTime() <= Date.now()) return { redirectTo };
@@ -63,13 +82,14 @@ export async function startGuestIssueOrder(issue: { id: string; title: string; p
     body: JSON.stringify({
       order_id: `hh_${id}`, order_currency: "INR", order_amount: order.amount / 100,
       order_expiry_time: expiry.toISOString(),
-      customer_details: { customer_id: `guest_${id}`, customer_email: input.email, customer_phone: input.phone },
+      customer_details: { customer_id: `guest_${id}`, customer_email: input.email, customer_phone: input.phone,
+        ...(delivery ? { customer_name: delivery.recipient } : {}) },
       order_meta: { return_url: `${input.origin}${redirectTo}`, notify_url: `${input.origin}/api/cashfree/webhook` },
     }),
   });
   if (remote.order_status !== "ACTIVE") return { redirectTo };
   if (typeof remote.payment_session_id !== "string") throw new Error("Missing Cashfree session");
-  return { paymentSessionId: remote.payment_session_id, mode: "sandbox" };
+  return { paymentSessionId: remote.payment_session_id, mode: paymentEnvironment() };
 }
 
 export async function getGuestIssueReceipt(id: string, key: string) {
@@ -77,8 +97,8 @@ export async function getGuestIssueReceipt(id: string, key: string) {
     !timingSafeEqual(Buffer.from(key), Buffer.from(receiptKey(id)))) return null;
   const [order] = await getDatabase().select({
     title: paymentOrders.title, amount: paymentOrders.amountPaisa, status: paymentOrders.status,
-    issueId: paymentOrders.issueId,
-  }).from(paymentOrders).where(and(eq(paymentOrders.id, id), eq(paymentOrders.kind, "issue"))).limit(1);
+    issueId: paymentOrders.issueId, planId: paymentOrders.planId, kind: paymentOrders.kind,
+  }).from(paymentOrders).where(and(eq(paymentOrders.id, id), inArray(paymentOrders.kind, ["issue", "print_plan"]))).limit(1);
   return order ?? null;
 }
 

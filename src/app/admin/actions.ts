@@ -1,13 +1,15 @@
 "use server";
 
 import { revalidatePath, revalidateTag } from "next/cache";
+import { after } from "next/server";
 import { publishedIssuesTag } from "@/lib/issue-queries";
 import { randomUUID } from "node:crypto";
 import { getDatabase } from "@/lib/database";
-import { blogPosts, magazines } from "@/db/schema";
+import { blogPosts, issues, magazines } from "@/db/schema";
 import { requireRole } from "@/lib/authorization";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { cleanRichText, validSlug } from "@/lib/content-rules";
+import { dispatchIssueReleases, queueIssueRelease } from "@/lib/issue-notices";
 
 export type FormState = { message: string; success?: boolean; id?: string };
 function textField(data: FormData, name: string, max: number) {
@@ -36,12 +38,37 @@ export async function changeMagazineStatus(_state: FormState, data: FormData): P
   const status = statusField(data);
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return { message: "ম্যাগাজিনটি পাওয়া যায়নি।" };
   try {
-    const updated = await getDatabase().update(magazines).set({ status }).where(eq(magazines.id, id)).returning({ id: magazines.id });
-    if (!updated.length) return { message: "ম্যাগাজিনটি পাওয়া যায়নি।" };
+    const result = await getDatabase().transaction(async tx => {
+      const [updated] = await tx.update(magazines).set({ status }).where(eq(magazines.id, id)).returning({ id: magazines.id });
+      if (!updated) return null;
+      const queued: string[] = [];
+      if (status === "published") {
+        const published = await tx.select({ id: issues.id }).from(issues).where(and(eq(issues.magazineId, id), eq(issues.status, "published")));
+        for (const issue of published) if (await queueIssueRelease(tx, issue.id, "first")) queued.push(issue.id);
+      }
+      return queued;
+    });
+    if (!result) return { message: "ম্যাগাজিনটি পাওয়া যায়নি।" };
+    if (result.length) after(async () => { await Promise.allSettled(result.map(dispatchIssueReleases)); });
     revalidateTag(publishedIssuesTag);
     revalidatePath("/"); revalidatePath("/magazines"); revalidatePath("/admin/magazines"); revalidatePath("/admin/issues");
     return { message: status === "published" ? "ম্যাগাজিন প্রকাশিত হয়েছে।" : "ম্যাগাজিন খসড়া করা হয়েছে।", success: true };
   } catch { return { message: "অবস্থা পরিবর্তন করা যায়নি। আবার চেষ্টা করুন।" }; }
+}
+
+export async function updateMagazineDetails(_state: FormState, data: FormData): Promise<FormState> {
+  await requireRole(["administrator"]);
+  const id = textField(data, "id", 36);
+  const title = textField(data, "title", 200);
+  const description = textField(data, "description", 5000);
+  if (!/^[0-9a-f-]{36}$/i.test(id) || !title || !description) return { message: "সঠিক শিরোনাম ও বিবরণ দিন।" };
+  try {
+    const [saved] = await getDatabase().update(magazines).set({ title, description }).where(eq(magazines.id, id)).returning({ id: magazines.id });
+    if (!saved) return { message: "ম্যাগাজিনটি পাওয়া যায়নি।" };
+    revalidateTag(publishedIssuesTag);
+    revalidatePath("/"); revalidatePath("/magazines"); revalidatePath("/admin/magazines"); revalidatePath("/admin/issues");
+    return { message: "ম্যাগাজিনের তথ্য সংরক্ষিত হয়েছে।", success: true };
+  } catch { return { message: "তথ্য সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।" }; }
 }
 
 export async function createBlogPost(_state: FormState, data: FormData): Promise<FormState> {
