@@ -20,17 +20,20 @@ export default function BookingAdminAction({ id, payment }: { id: string; paymen
 }
 
 export function ReviewPopupForm({ id, replacement = false }: { id: string; replacement?: boolean }) {
-  const [state, action, pending] = useActionState(decidePopupRequest, { message: "" });
-  return <form action={action} className="content-form">
+  const [approval, approve, approving] = useActionState(decidePopupRequest.bind(null, "approve"), { message: "" });
+  const [decline, reject, rejecting] = useActionState(decidePopupRequest.bind(null, "decline"), { message: "" });
+  const pending = approving || rejecting;
+  return <form action={approve} className="content-form">
     <input type="hidden" name="id" value={id} />
     <input type="hidden" name="replacement" value={String(replacement)} />
     <label>গ্রাহকের জন্য বার্তা (ঐচ্ছিক)<input name="reason" maxLength={500} /></label>
     <div className="popup-inline-links">
-      <button className="btn dark" name="decision" value="approve" disabled={pending}>অনুমোদন করুন</button>
-      <button className="btn light" name="decision" value="decline" disabled={pending}>প্রত্যাখ্যান করুন</button>
+      <button className="btn dark" disabled={pending}>অনুমোদন করুন</button>
+      <button className="btn light" formAction={reject} disabled={pending}>প্রত্যাখ্যান করুন</button>
     </div>
     {pending && <p role="status">সিদ্ধান্ত সংরক্ষণ হচ্ছে…</p>}
-    {state.message && <p role="status">{state.message}</p>}
+    {approval.message && <p role="status">{approval.message}</p>}
+    {decline.message && <p role="status">{decline.message}</p>}
   </form>;
 }
 

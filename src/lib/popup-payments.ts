@@ -5,6 +5,7 @@ import { paymentOrders, popupBookings, popupSlots } from "@/db/schema";
 import { CashfreeRequestError, cashfreeRequest } from "@/lib/cashfree";
 import { getDatabase } from "@/lib/database";
 import { matchesPaidOrder } from "@/lib/payment-rules";
+import { lockPopupReader } from "@/lib/popup-data";
 import { queuePopupNotice } from "@/lib/popup-notices";
 import { queuePopupRefund } from "@/lib/popup-refunds";
 
@@ -36,6 +37,10 @@ export async function preparePopupPayment(bookingId: string, userId: string) {
 
 export async function settlePopupOrder(id: string, status: "paid" | "expired") {
   return getDatabase().transaction(async tx => {
+    const [owner] = await tx.select({ userId: paymentOrders.userId }).from(paymentOrders)
+      .where(and(eq(paymentOrders.id, id), eq(paymentOrders.kind, "popup")));
+    if (!owner) return null;
+    await lockPopupReader(tx, owner.userId);
     const [order] = await tx.select().from(paymentOrders).where(eq(paymentOrders.id, id)).for("update");
     if (order?.kind !== "popup") return null;
     const [item] = await tx.select({ booking: popupBookings, startsAt: popupSlots.startsAt, active: popupSlots.active })

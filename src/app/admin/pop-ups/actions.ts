@@ -125,10 +125,9 @@ export async function refreshPopupDeposit(_previous: { message: string }, form: 
   }
 }
 
-export async function decidePopupRequest(_previous: { message: string }, form: FormData) {
+export async function decidePopupRequest(decision: "approve" | "decline", _previous: { message: string }, form: FormData) {
   const admin = await requireRole(["administrator"]);
   const id = String(form.get("id") ?? "");
-  const decision = String(form.get("decision") ?? "");
   const reason = String(form.get("reason") ?? "").trim();
   const replacement = form.get("replacement") === "true";
   if (!popupApprovalEnabled() || !isPopupId(id) || !["approve", "decline"].includes(decision) || reason.length > 500) {
@@ -142,7 +141,10 @@ export async function decidePopupRequest(_previous: { message: string }, form: F
     revalidatePath("/admin/pop-ups");
     revalidatePath("/account", "layout");
     return { message: decision === "approve" ? "অনুমোদন দেওয়া হয়েছে।" : "অনুরোধ প্রত্যাখ্যান করা হয়েছে।" };
-  } catch { return { message: "সিদ্ধান্ত সংরক্ষণ করা যায়নি।" }; }
+  } catch (error) {
+    console.error("Sandbox booking decision failed", error instanceof Error ? error.name : "unknown");
+    return { message: "সিদ্ধান্ত সংরক্ষণ করা যায়নি।" };
+  }
 }
 
 export async function retryPopupUpdates(_previous: { message: string }, form: FormData) {

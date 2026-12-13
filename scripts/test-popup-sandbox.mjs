@@ -1,9 +1,9 @@
-const assert = require('node:assert/strict');
-const { randomBytes, randomUUID } = require('node:crypto');
-const { readFileSync } = require('node:fs');
-const { parseEnv } = require('node:util');
-const { chromium, expect } = require('@playwright/test');
-const postgres = require('postgres');
+import assert from 'node:assert/strict';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { parseEnv } from 'node:util';
+import { chromium, expect } from '@playwright/test';
+import postgres from 'postgres';
 
 const base = 'https://hangla-cashfree-sandbox.vercel.app';
 const env = parseEnv(readFileSync('.env.cashfree-sandbox.local', 'utf8'));
@@ -72,6 +72,9 @@ async function submitBooking(page, slotId, quantity, privateEvent = false) {
 }
 
 async function pay(page, id) {
+  await open(page, `/checkout/popup/${id}`);
+  const paymentButton = page.getByRole('button', { name: 'পেমেন্টে যান', exact: true });
+  await expect(paymentButton).toBeEnabled({ timeout: 15000 });
   const checkout = new Promise((resolve, reject) => {
     void page.route(base + '/api/checkout', async route => {
       try {
@@ -84,9 +87,19 @@ async function pay(page, id) {
       } catch (error) { await route.abort(); reject(error); }
     }, { times: 1 });
   });
-  await Promise.all([checkout, page.getByRole('button', { name: 'পেমেন্টে যান', exact: true }).click()]);
+  await Promise.all([checkout, paymentButton.click()]);
   await page.waitForURL(u => u.hostname === 'sandbox.cashfree.com' && u.pathname.startsWith('/checkout'), { timeout: 24000 });
-  await page.getByRole('button', { name: /^card$/i }).click();
+  const card = page.getByRole('button', { name: /^card$/i });
+  try { await card.click({ timeout: 18000 }); }
+  catch {
+    const frames = await Promise.all(page.frames().map(async frame => ({
+      origin: new URL(frame.url()).origin,
+      controls: (await frame.getByRole('button').allTextContents()).map(label => label.trim()).slice(0, 15),
+      headings: (await frame.getByRole('heading').allTextContents()).map(label => label.trim()).slice(0, 7),
+      alert: (await frame.getByRole('alert').allTextContents()).map(label => label.trim()).slice(0, 4),
+    })));
+    throw new Error(`Hosted test payment did not offer the card option: ${JSON.stringify(frames)}`);
+  }
   await page.locator('#cardNumber').fill('4706131211212123');
   await page.locator('#validThrough').fill('0328');
   await page.locator('#cvv').fill('123');
@@ -114,17 +127,19 @@ async function decide(page, id, action, replacement = false) {
   const card = page.locator(`[id="booking-${id}"]`);
   await expect(card.getByText(replacement ? 'বুকিং বদলের অনুরোধ' : /অনুমোদনের অপেক্ষায়/).first()).toBeVisible();
   const form = replacement ? card.locator('section form') : card.locator('form.content-form').first();
+  if (action === 'decline') await form.locator('[name=reason]').fill('স্যান্ডবক্স বুকিং পরীক্ষা');
   await form.getByRole('button', { name: action === 'approve' ? 'অনুমোদন করুন' : 'প্রত্যাখ্যান করুন', exact: true }).click();
-  if (replacement) {
+  const expected = action === 'decline' ? 'declined' : replacement ? 'approved' : 'confirmed';
+  try {
     await expect.poll(async () => {
-      const [row] = await sql`select status from popup_replacements where booking_id=${id} order by created_at desc limit 1`;
+      const [row] = replacement
+        ? await sql`select status from popup_replacements where booking_id=${id} order by created_at desc limit 1`
+        : await sql`select status from popup_bookings where id=${id}`;
       return row?.status;
-    }).toBe(action === 'approve' ? 'approved' : 'declined');
-  } else {
-    await expect.poll(async () => {
-      const [row] = await sql`select status from popup_bookings where id=${id}`;
-      return row?.status;
-    }).toBe(action === 'approve' ? 'confirmed' : 'declined');
+    }, { timeout: 20000 }).toBe(expected);
+  } catch (error) {
+    const feedback = (await form.getByRole('status').allTextContents()).join(' ');
+    throw new Error(`Admin decision did not reach ${expected}. ${feedback} ${error.message}`);
   }
 }
 
@@ -149,12 +164,13 @@ async function verifyReading() {
     const catalogueMs = Date.now() - catalogueStart;
     const readStart = Date.now();
     await card.getByRole('link', { name: /^প্রিভিউ পড়ুন/ }).click();
-    await expect(page.locator('img[src*="/pages/1"]')).toBeVisible();
+    await expect(page).toHaveURL(base + `/reader/${issue}`, { timeout: 15000 });
+    await expect(page.locator('img[src*="/pages/1"]')).toBeVisible({ timeout: 15000 });
     const pageMs = Date.now() - readStart;
     for (const number of [2, 3, 4, 5]) {
       await page.getByLabel('পৃষ্ঠা নম্বর', { exact: true }).fill(String(number));
       await page.getByRole('button', { name: 'যান', exact: true }).click();
-      if (number < 5) await expect(page.locator(`img[src*="/pages/${number}"]`)).toBeVisible();
+      if (number < 5) await expect(page.locator(`img[src*="/pages/${number}"]`)).toBeVisible({ timeout: 15000 });
     }
     await expect(page.getByRole('heading', { name: 'বাকি পাতাগুলো পড়ুন' })).toBeVisible();
     assert.equal((await page.request.get(`${base}/api/issues/${issue}/pages/5`)).status(), 403);
@@ -175,7 +191,7 @@ async function main() {
   try {
     browser = await chromium.launch({ channel: 'msedge', headless: true });
     stage = 'recorded reading and subscription routes';
-    await verifyReading();
+    if (!process.argv.includes('--booking-only')) await verifyReading();
     if (process.argv.includes('--reader-only')) return;
     stage = 'seed dedicated sandbox fixtures';
     const [privateSlot, event, cancellation] = await seed();
@@ -229,7 +245,7 @@ async function main() {
     stage = 'pre-event customer cancellation and refund';
     const cancelReader = await browser.newPage();
     await login(cancelReader, readers[3]);
-    const cancelled = await submitBooking(cancelReader, cancellation.id, 2);
+    const cancelled = await submitBooking(cancelReader, cancellation.id, 1);
     await pay(cancelReader, cancelled);
     cancelReader.once('dialog', dialog => dialog.accept());
     await cancelReader.locator(`[id="${cancelled}"]`).getByRole('button', { name: 'বুকিং বাতিল করুন' }).click();
