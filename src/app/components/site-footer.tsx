@@ -1,6 +1,7 @@
 import Link from "@/app/components/pending-link";
 import SiteLogo from "@/app/components/site-logo";
 import SupportLinks from "@/app/components/support-links";
+import { merchantLegalName } from "@/lib/merchant-details";
 
 export default function SiteFooter() {
   return (
@@ -18,7 +19,7 @@ export default function SiteFooter() {
           </nav>
           <SupportLinks label="সহায়তা ও নীতিমালা" />
         </div>
-        <span>© ২০২৬ হ্যাংলা হেঁশেল</span>
+        <span>© ২০২৬ {merchantLegalName}</span>
       </div>
     </footer>
   );

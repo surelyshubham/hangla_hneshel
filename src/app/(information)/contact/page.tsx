@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { merchantLegalName } from "@/lib/merchant-details";
 
 export const metadata: Metadata = {
   title: "যোগাযোগ | হ্যাংলা হেঁশেল",
@@ -8,7 +9,6 @@ export const metadata: Metadata = {
 const supportEmail = "hanglahneshelbusiness@gmail.com";
 
 export default function ContactPage() {
-  const legalName = process.env.MERCHANT_LEGAL_NAME?.trim();
   const address = process.env.MERCHANT_BUSINESS_ADDRESS?.trim();
   const phone = process.env.MERCHANT_SUPPORT_PHONE?.trim();
   const grievanceOfficer = process.env.MERCHANT_GRIEVANCE_OFFICER?.trim();
@@ -23,7 +23,7 @@ export default function ContactPage() {
         <h2 id="customer-support">গ্রাহক সহায়তা</h2>
         <dl className="contact-details">
           <div><dt>প্রকাশনা</dt><dd>হ্যাংলা হেঁশেল</dd></div>
-          {legalName && <div><dt>ব্যবসার নিবন্ধিত নাম</dt><dd>{legalName}</dd></div>}
+          <div><dt>ব্যবসার নিবন্ধিত নাম</dt><dd>{merchantLegalName}</dd></div>
           {address && <div><dt>ব্যবসার ঠিকানা</dt><dd>{address}</dd></div>}
           <div><dt>ইমেল</dt><dd><a href={`mailto:${supportEmail}`}>{supportEmail}</a></dd></div>
           {phone && <div><dt>ফোন</dt><dd><a href={`tel:${phone.replace(/[^+\d]/g, "")}`}>{phone}</a></dd></div>}
