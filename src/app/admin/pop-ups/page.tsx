@@ -6,6 +6,7 @@ import { paymentOrders, popupBookings, popupNotices, popupRefunds, popupReplacem
 import { requireRole } from "@/lib/authorization";
 import { getDatabase } from "@/lib/database";
 import { formatPopupDate } from "@/lib/popup-rules";
+import { sandboxBookingEmailConfigured } from "@/lib/brevo";
 import SlotForm from "./slot-form";
 import AdminBookings from "./bookings";
 import { popupApprovalEnabled } from "@/lib/popup-data";
@@ -15,6 +16,8 @@ const replacementSlot = alias(popupSlots, "replacement_slot");
 export default async function PopupsAdmin() {
   await requireRole(["administrator"]);
   const db = getDatabase();
+  const approval = popupApprovalEnabled();
+  const bookingEmailReady = sandboxBookingEmailConfigured();
   const [venues, calendar, bookings] = await Promise.all([
     db.select({ id: restaurants.id, name: restaurants.name, city: restaurants.city, active: restaurants.active })
       .from(restaurants).orderBy(asc(restaurants.name)),
@@ -41,6 +44,9 @@ export default async function PopupsAdmin() {
       .leftJoin(replacementSlot, eq(replacementSlot.id, popupReplacements.slotId))
       .orderBy(desc(sql`(${popupBookings.status} = 'pending_approval' or ${popupReplacements.id} is not null)`), desc(popupBookings.createdAt)).limit(100),
   ]);
+  const activeVenueIds = new Set(venues.filter(venue => venue.active).map(venue => venue.id));
+  const now = new Date();
+  const hasUpcomingSlot = calendar.some(({ slot }) => slot.active && slot.startsAt > now && activeVenueIds.has(slot.restaurantId));
 
   return (
     <>
@@ -48,15 +54,18 @@ export default async function PopupsAdmin() {
         <h2>পপ-আপ ক্যালেন্ডার ও বুকিং</h2>
         <Link className="text-link" href="/admin/restaurants">রেস্তোরাঁ পরিচালনা →</Link>
       </div>
+      {approval && !bookingEmailReady && <p className="notice">বুকিংয়ের পরীক্ষামূলক ইমেল পাঠাতে Brevo সেটআপ করুন।</p>}
+      {approval && bookingEmailReady && !process.env.BOOKING_ALERT_ADMIN_EMAIL?.trim() &&
+        <p className="notice">বুকিংয়ের খবর পেতে অ্যাডমিনের ইমেল ঠিকানা সেট করুন।</p>}
       {venues.length > 0 ? (
         <details className="panel popup-editor" open={calendar.length === 0}>
           <summary>সময় বা অনুষ্ঠান যোগ করুন</summary>
-          <SlotForm venues={venues} />
+          <SlotForm venues={venues} approval={approval} />
         </details>
       ) : <p>সময়সূচি যোগ করার আগে একটি রেস্তোরাঁ তৈরি করুন।</p>}
       <section className="panel">
         <h2>ক্যালেন্ডার</h2>
-        {!calendar.length && <p>এখনো কোনো সময়সূচি নেই।</p>}
+        {!hasUpcomingSlot && <p>পাঠকদের জন্য কোনো আসন্ন সময়সূচি প্রকাশিত নেই।</p>}
         {calendar.map(({ slot, venueName }) => (
           <details className="popup-editor" key={slot.id}>
             <summary>
@@ -64,11 +73,11 @@ export default async function PopupsAdmin() {
               {slot.active ? " · প্রকাশিত" : " · খসড়া"}
             </summary>
             <p>শেষ {formatPopupDate(slot.endsAt)}</p>
-            <SlotForm venues={venues} slot={slot} />
+            <SlotForm venues={venues} slot={slot} approval={approval} />
           </details>
         ))}
       </section>
-      <AdminBookings items={bookings} approval={popupApprovalEnabled()} />
+      <AdminBookings items={bookings} approval={approval} />
     </>
   );
 }

@@ -26,7 +26,8 @@ export async function savePopupSlot(_previous: { message: string }, form: FormDa
   const active = form.get("active") === "on";
   const capacity = kind === "private" ? 1 : Number(input("capacity"));
   const ticketPriceInPaisa = kind === "private" ? 0 : parseRupees(input("ticketPrice"));
-  const depositInPaisa = parseRupees(input("deposit") || "0");
+  const fixedDeposit = popupApprovalEnabled();
+  const depositInPaisa = fixedDeposit ? 0 : parseRupees(input("deposit") || "0");
 
   if ((id && !isPopupId(id)) || !isPopupId(restaurantId) ||
       (kind !== "private" && kind !== "event") ||
@@ -47,13 +48,18 @@ export async function savePopupSlot(_previous: { message: string }, form: FormDa
       }).from(restaurants).where(eq(restaurants.id, restaurantId)).for("update");
       if (!venue) return "রেস্তোরাঁটি পাওয়া যায়নি।";
       if (kind === "event" && capacity > venue.maxGuests) return "আসন সংখ্যা রেস্তোরাঁর ধারণক্ষমতার মধ্যে রাখুন।";
-      if (kind === "private" && depositInPaisa > venue.priceInPaisa * (venue.priceUnit === "guest" ? venue.minGuests : 1)) {
+      const privateMinimum = venue.priceInPaisa * (venue.priceUnit === "guest" ? venue.minGuests : 1);
+      if (kind === "private" && depositInPaisa > privateMinimum) {
         return "অগ্রিম রেস্তোরাঁর সর্বনিম্ন বুকিং মূল্যের চেয়ে বেশি হতে পারে না।";
       }
+      let legacyDeposit = depositInPaisa;
       if (id) {
         const [slot] = await tx.select().from(popupSlots)
           .where(and(eq(popupSlots.id, id), eq(popupSlots.restaurantId, restaurantId))).for("update");
         if (!slot) return "সময়সূচিটি পাওয়া যায়নি।";
+        if (fixedDeposit && slot.depositInPaisa <= (kind === "private" ? privateMinimum : ticketPriceInPaisa)) {
+          legacyDeposit = slot.depositInPaisa;
+        }
         const [booking] = await tx.select({ id: popupBookings.id }).from(popupBookings)
           .where(and(eq(popupBookings.slotId, id), bookingConsumesCapacity(new Date()))).limit(1);
         if (booking) return "এই সময়ে বুকিং রয়েছে। বুকিং মিটিয়ে সময়সূচি পরিবর্তন করুন।";
@@ -69,7 +75,7 @@ export async function savePopupSlot(_previous: { message: string }, form: FormDa
         if (overlap) return "এই রেস্তোরাঁয় ওই সময়ে অন্য একটি প্রকাশিত সময়সূচি রয়েছে।";
       }
       const values = {
-        restaurantId, kind, startsAt, endsAt, active, capacity, ticketPriceInPaisa, depositInPaisa,
+        restaurantId, kind, startsAt, endsAt, active, capacity, ticketPriceInPaisa, depositInPaisa: legacyDeposit,
         title: title || venue.name,
         description,
       } satisfies typeof popupSlots.$inferInsert;
@@ -151,7 +157,11 @@ export async function retryPopupUpdates(_previous: { message: string }, form: Fo
   await requireRole(["administrator"]);
   const id = String(form.get("id") ?? "");
   if (!popupApprovalEnabled() || !isPopupId(id)) return { message: "বুকিংটি পাওয়া যায়নি।" };
-  await processPopupNotifications(id);
-  revalidatePath("/admin/pop-ups");
-  return { message: "ফেরত ও ইমেলের সর্বশেষ অবস্থা তালিকায় দেখুন।" };
+  try {
+    await processPopupNotifications(id);
+    revalidatePath("/admin/pop-ups");
+    return { message: "ফেরত ও ইমেলের সর্বশেষ অবস্থা তালিকায় দেখুন।" };
+  } catch {
+    return { message: "অবস্থা যাচাই করা যায়নি। কিছুক্ষণ পরে আবার চেষ্টা করুন।" };
+  }
 }

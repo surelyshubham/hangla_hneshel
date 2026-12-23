@@ -5,7 +5,7 @@ import { popupBookings, popupNotices, popupSlots, restaurants } from "@/db/schem
 import { getDatabase } from "@/lib/database";
 import type { PopupTransaction } from "@/lib/popup-data";
 import { formatPopupDate } from "@/lib/popup-rules";
-import { sendSandboxBookingEmail } from "@/lib/brevo";
+import { sandboxBookingEmailConfigured, sendSandboxBookingEmail } from "@/lib/brevo";
 
 const subjects = {
   request: "নতুন পপ-আপ বুকিং অনুরোধ",
@@ -40,7 +40,7 @@ export async function queuePopupNotice(tx: PopupTransaction, bookingId: string, 
 }
 
 export async function dispatchPopupNotices(bookingId: string) {
-  if (process.env.CASHFREE_ENV !== "sandbox" || !process.env.BREVO_API_KEY || !process.env.BREVO_SENDER_EMAIL) return;
+  if (!sandboxBookingEmailConfigured()) return;
   const db = getDatabase();
   const pending = await db.select().from(popupNotices).where(and(eq(popupNotices.bookingId, bookingId), isNull(popupNotices.acceptedAt)));
   for (const notice of pending) {

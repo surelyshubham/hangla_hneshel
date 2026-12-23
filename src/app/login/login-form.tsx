@@ -1,12 +1,12 @@
 "use client";
 import Link from "@/app/components/pending-link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
 import AdSlot from "@/app/components/ad-slot";
 import { PendingLabel } from "@/app/components/loading-indicator";
 import SiteLogo from "@/app/components/site-logo";
 import { registrationEmailKey } from "@/lib/customer-rules";
+import { useHydrated } from "@/lib/use-hydrated";
 
 const notices = {
   sent: "অ্যাকাউন্ট তৈরি হয়েছে। লগইন করতে ইমেলের যাচাই লিংক খুলুন। ইমেল না পেলে নিচ থেকে লিংকটি আবার পাঠান।",
@@ -22,7 +22,7 @@ export default function LoginForm({ returnTo, checkoutPath, verificationCallback
   const [pending, setPending] = useState(false);
   const [resending, setResending] = useState(false);
   const [resendNotice, setResendNotice] = useState<{ text: string; failed: boolean }>();
-  const router = useRouter();
+  const ready = useHydrated();
   const registerHref = checkoutPath ? `/register?next=${encodeURIComponent(checkoutPath)}` : "/register";
   const issueCheckoutPath = checkoutPath?.startsWith("/checkout/issue/") ? checkoutPath : undefined;
   useEffect(() => {
@@ -35,8 +35,11 @@ export default function LoginForm({ returnTo, checkoutPath, verificationCallback
   }, [verificationNotice]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!ready || pending || resending) return;
     const fields = new FormData(event.currentTarget);
-    event.preventDefault(); setPending(true); setMessage("");
+    setPending(true);
+    setMessage("");
     try {
       const result = await authClient.signIn.email({
         email: String(fields.get("email") ?? "").trim().toLowerCase(),
@@ -48,7 +51,7 @@ export default function LoginForm({ returnTo, checkoutPath, verificationCallback
           : "লগইন করা যায়নি। তথ্য যাচাই করে আবার চেষ্টা করুন।");
         return;
       }
-      router.replace(returnTo);
+      window.location.replace(returnTo);
     } catch { setMessage("লগইন করা যায়নি। পরে আবার চেষ্টা করুন।"); }
     finally { setPending(false); }
   }
@@ -84,14 +87,14 @@ export default function LoginForm({ returnTo, checkoutPath, verificationCallback
         <span className="eyebrow">হ্যাংলা হেঁশেল</span>
         <h1 className="section-title">লগইন করুন</h1>
         {verificationNotice && <p className="notice" role="status">{notices[verificationNotice]}</p>}
-        <form onSubmit={submit} className="content-form">
+        <form method="post" onSubmit={submit} className="content-form">
           <label>ইমেল<input ref={email} name="email" type="email" autoComplete="username" required /></label>
           <label>পাসওয়ার্ড<input name="password" type="password" autoComplete="current-password" required /></label>
-          <button className="btn dark" disabled={pending || resending}><PendingLabel pending={pending} label="লগইন হচ্ছে…">লগইন</PendingLabel></button>
+          <button type="submit" className="btn dark" disabled={!ready || pending || resending}><PendingLabel pending={pending} label="লগইন হচ্ছে…">লগইন</PendingLabel></button>
           {message && <p className="form-error" role="alert">{message}</p>}
         </form>
         {verificationCallback && <div id="verify-email" className="verification-resend">
-          <button type="button" className="btn light" onClick={resend} disabled={pending || resending}>
+          <button type="button" className="btn light" onClick={resend} disabled={!ready || pending || resending}>
             <PendingLabel pending={resending} label="লিংক পাঠানো হচ্ছে…">যাচাই লিংক আবার পাঠান</PendingLabel>
           </button>
           {resendNotice && <p className={resendNotice.failed ? "form-error" : "form-success"} role={resendNotice.failed ? "alert" : "status"}>{resendNotice.text}</p>}

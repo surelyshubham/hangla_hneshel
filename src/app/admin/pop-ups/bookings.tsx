@@ -47,7 +47,7 @@ export default function AdminBookings({ items, approval }: { items: Item[]; appr
             <ReviewPopupForm id={replacement.id} replacement />
           </section>}
           {approval && pendingNotice && <p className="muted">পরীক্ষামূলক ইমেল যাচাই বাকি।</p>}
-          {approval && (pendingNotice || (refund && refund.status !== "succeeded")) && <RetryPopupForm id={booking.id} />}
+          {approval && (booking.approvalRequired || pendingNotice || refund) && <RetryPopupForm id={booking.id} />}
           {status === "awaiting_deposit" && booking.paymentOrderId && <BookingAdminAction id={booking.id} payment />}
           {!booking.paymentOrderId && (status === "confirmed" || status === "awaiting_deposit") &&
             <BookingAdminAction id={booking.id} payment={false} />}

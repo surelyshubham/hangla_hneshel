@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import type { popupSlots } from "@/db/schema";
 import { PendingLabel } from "@/app/components/loading-indicator";
+import { bookingDepositPaisa, formatPopupAmount } from "@/lib/popup-rules";
 import { savePopupSlot } from "./actions";
 
 type Slot = typeof popupSlots.$inferSelect;
@@ -12,7 +13,7 @@ function datetimeInput(value?: Date) {
   return value ? new Date(value.getTime() + 330 * 60_000).toISOString().slice(0, 16) : undefined;
 }
 
-export default function SlotForm({ venues, slot }: { venues: Venue[]; slot?: Slot }) {
+export default function SlotForm({ venues, slot, approval }: { venues: Venue[]; slot?: Slot; approval: boolean }) {
   const [kind, setKind] = useState<Slot["kind"]>(slot?.kind ?? "private");
   const [state, action, pending] = useActionState(savePopupSlot, { message: "" });
 
@@ -44,10 +45,12 @@ export default function SlotForm({ venues, slot }: { venues: Venue[]; slot?: Slo
         <label>মোট আসন<input name="capacity" type="number" min={1} max={10000} required defaultValue={slot?.kind === "event" ? slot.capacity : undefined} /></label>
         <label>প্রতি আসনের মূল্য (₹)<input name="ticketPrice" type="number" min={0} max="9999999.99" step="0.01" required defaultValue={slot?.kind === "event" ? (slot.ticketPriceInPaisa / 100).toFixed(2) : undefined} /></label>
       </div>}
-      <label>{kind === "event" ? "প্রতি আসনে অগ্রিম (₹)" : "প্রতি বুকিংয়ে অগ্রিম (₹)"}
-        <input name="deposit" type="number" min={0} max="9999999.99" step="0.01" defaultValue={(Number(slot?.depositInPaisa ?? 0) / 100).toFixed(2)} />
-      </label>
-      <small>অগ্রিম ছাড়া বুকিংয়ের জন্য ০ দিন। অনলাইন অগ্রিম চালু থাকলে এটি নেওয়া হবে।</small>
+      {approval ? <p>একটি বুকিংয়ে পরীক্ষামূলক অগ্রিম {formatPopupAmount(bookingDepositPaisa)}। একই বুকিংয়ে একাধিক আসন নিলেও অগ্রিমের পরিমাণ একই।</p> : <>
+        <label>{kind === "event" ? "প্রতি আসনে অগ্রিম (₹)" : "প্রতি বুকিংয়ে অগ্রিম (₹)"}
+          <input name="deposit" type="number" min={0} max="9999999.99" step="0.01" defaultValue={(Number(slot?.depositInPaisa ?? 0) / 100).toFixed(2)} />
+        </label>
+        <small>অগ্রিম ছাড়া বুকিংয়ের জন্য ০ দিন। অনলাইন অগ্রিম চালু থাকলে এটি নেওয়া হবে।</small>
+      </>}
       <label className="popup-check"><input name="active" type="checkbox" defaultChecked={slot?.active} /> ক্যালেন্ডারে প্রকাশ করুন</label>
       <button className="btn dark" disabled={pending}><PendingLabel pending={pending} label="সংরক্ষণ হচ্ছে…">সময়সূচি সংরক্ষণ</PendingLabel></button>
       {state.message && <p role="status">{state.message}</p>}

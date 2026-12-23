@@ -6,15 +6,26 @@ export async function sendVerification(email:string,url:string){
   if(!result.ok)throw new Error("Verification email could not be sent");
 }
 
+function sandboxBookingEmailSettings() {
+  const apiKey = process.env.BREVO_API_KEY?.trim();
+  const sender = process.env.BREVO_SENDER_EMAIL?.trim();
+  return process.env.CASHFREE_ENV === "sandbox" && apiKey && sender ? { apiKey, sender } : null;
+}
+
+export function sandboxBookingEmailConfigured() {
+  return sandboxBookingEmailSettings() !== null;
+}
+
 export async function sendSandboxBookingEmail(email: string, subject: string, textContent: string) {
-  if (process.env.CASHFREE_ENV !== "sandbox" || !process.env.BREVO_API_KEY || !process.env.BREVO_SENDER_EMAIL) {
+  const settings = sandboxBookingEmailSettings();
+  if (!settings) {
     throw new Error("Sandbox booking email is unavailable");
   }
   const result = await fetch("https://api.brevo.com/v3/smtp/email", {
     method: "POST", signal: AbortSignal.timeout(7000),
-    headers: { "api-key": process.env.BREVO_API_KEY, "content-type": "application/json" },
+    headers: { "api-key": settings.apiKey, "content-type": "application/json" },
     body: JSON.stringify({
-      sender: { email: process.env.BREVO_SENDER_EMAIL, name: "হ্যাংলা হেঁশেল" },
+      sender: { email: settings.sender, name: "হ্যাংলা হেঁশেল" },
       to: [{ email }], subject, textContent, headers: { "X-Sib-Sandbox": "drop" },
     }),
   });

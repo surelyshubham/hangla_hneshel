@@ -16,7 +16,6 @@ export default async function MagazinesPage() {
       {issues.map(issue=><IssueCard key={issue.id} issue={issue} checkoutEnabled={checkoutEnabled} sandbox={process.env.CASHFREE_ENV === "sandbox"}/>)}
     </div></section> : <div className="empty-state">
       <h2>ম্যাগাজিন শীঘ্রই আসছে</h2>
-      <Link className="text-link" href="/reader">ম্যাগাজিন রিডারের নমুনা দেখুন →</Link>
     </div>}
     <AdSlot className="ad-spaced" />
   </main><SiteFooter/></>;

@@ -17,7 +17,7 @@ export default async function PopupEventsPage() {
         <Link className="text-link" href="/account/restaurants">ব্যক্তিগত অনুষ্ঠানের রেস্তোরাঁ</Link>
         <Link className="text-link" href="/account/bookings">আমার বুকিং</Link>
       </div>
-      {bookingNotice && <p className="notice">{bookingNotice}</p>}
+      {events.length > 0 && bookingNotice && <p className="notice">{bookingNotice}</p>}
       {events.length ? <div className="popup-grid">{events.map(item => {
         const remaining = Math.max(0, item.slot.capacity - item.used);
         return <article className="popup-card" key={item.slot.id}>

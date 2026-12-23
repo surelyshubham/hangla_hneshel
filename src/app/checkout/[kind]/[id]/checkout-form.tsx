@@ -15,6 +15,7 @@ export default function CheckoutForm({ kind, id, phone, guestEmail, quotedPrice 
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!loaded || pending) return;
     const data = new FormData(event.currentTarget);
     setPending(true);
     setMessage("");
@@ -44,7 +45,7 @@ export default function CheckoutForm({ kind, id, phone, guestEmail, quotedPrice 
 
   return <>
     <Script src="https://sdk.cashfree.com/js/v3/cashfree.js" onReady={() => setLoaded(true)} onError={() => setMessage("পেমেন্ট পৃষ্ঠা লোড হয়নি।")} />
-    <form className="content-form" onSubmit={submit}>
+    <form className="content-form" method="post" onSubmit={submit}>
       {guestEmail !== undefined && <>
         <label>ইমেল<input name="email" type="email" autoComplete="email" maxLength={254} defaultValue={guestEmail} required aria-describedby="checkout-email-help" /></label>
         <small id="checkout-email-help">{print ? "অর্ডারের রসিদ ও পাঠানোর খবর এই ইমেলে পাবেন।" : "কেনা সংখ্যাটি পড়তে পরে এই ইমেলটি ব্যবহার করুন।"}</small>
@@ -58,7 +59,7 @@ export default function CheckoutForm({ kind, id, phone, guestEmail, quotedPrice 
       </>}
       <label>মোবাইল নম্বর<input name="phone" type="tel" inputMode="numeric" autoComplete="tel-national" pattern="[0-9]{10}" maxLength={10} required defaultValue={phone} readOnly={!!phone} aria-describedby="phone-help" /></label>
       <small id="phone-help">{phone ? "বুকিংয়ের সময় দেওয়া মোবাইল নম্বর।" : "১০ অঙ্কের ভারতীয় মোবাইল নম্বর দিন।"}</small>
-      <button className="btn dark" disabled={pending || !loaded}>{pending ? "অপেক্ষা করুন…" : "পেমেন্টে যান"}</button>
+      <button type="submit" className="btn dark" disabled={pending || !loaded}>{pending ? "অপেক্ষা করুন…" : "পেমেন্টে যান"}</button>
       {message && <p role="alert">{message}</p>}
     </form>
   </>;
