@@ -1,5 +1,5 @@
 import { and,eq,gt,isNull,or,sql } from "drizzle-orm";
-import { cashfreeCredentials,cashfreeRequest,cataloguePaymentEnvironment,paymentEnvironment } from "@/lib/cashfree";
+import { cashfreeCredentials,cashfreeRequest,cataloguePaymentEnvironment,paymentEnvironment,popupPaymentEnvironment } from "@/lib/cashfree";
 import { verifyCashfreeSignature } from "@/lib/cashfree-signature";
 import { matchesPaidOrder } from "@/lib/payment-rules";
 import { getDatabase } from "@/lib/database";
@@ -14,7 +14,7 @@ import { isPopupId } from "@/lib/popup-rules";
 import { dispatchIssuePaymentReceipt } from "@/lib/issue-payment-receipts";
 export const runtime="nodejs";
 export async function POST(request:Request){
-  const environments = new Set([paymentEnvironment(), cataloguePaymentEnvironment()]);
+  const environments = new Set([paymentEnvironment(), cataloguePaymentEnvironment(), popupPaymentEnvironment()]);
   const credentials = [...environments].flatMap(environment => {
     const config = cashfreeCredentials(environment);
     return environment && config ? [{ environment, secretKey: config.secretKey }] : [];
@@ -29,12 +29,16 @@ export async function POST(request:Request){
   const { environment } = verified;
   let event:{type?:unknown;data?:{order?:{order_id?:unknown};refund?:{refund_id?:unknown}}};try{event=JSON.parse(body);}catch{return new Response(null,{status:400});}
   if(!event||typeof event!=="object")return new Response(null,{status:400});
-  if (event.type === "REFUND_STATUS_WEBHOOK" && environment === "sandbox" && paymentEnvironment() === "sandbox") {
+  if (event.type === "REFUND_STATUS_WEBHOOK") {
     const refundId = event.data?.refund?.refund_id;
     if (typeof refundId !== "string" || !refundId.startsWith("r_") || !isPopupId(refundId.slice(2))) return new Response(null, { status: 200 });
     try {
-      const [refund] = await getDatabase().select({ bookingId: popupRefunds.bookingId }).from(popupRefunds).where(eq(popupRefunds.id, refundId.slice(2)));
+      const [refund] = await getDatabase().select({
+        bookingId: popupRefunds.bookingId, environment: paymentOrders.environment,
+      }).from(popupRefunds).innerJoin(paymentOrders, eq(paymentOrders.id, popupRefunds.paymentOrderId))
+        .where(and(eq(popupRefunds.id, refundId.slice(2)), eq(paymentOrders.kind, "popup")));
       if (refund) {
+        if ((refund.environment ?? paymentEnvironment()) !== environment) return new Response(null, { status: 409 });
         await processPopupRefund(refund.bookingId, true);
         after(() => dispatchPopupNotices(refund.bookingId));
       }
@@ -50,7 +54,7 @@ export async function POST(request:Request){
     if (local.kind === "popup") {
       const bookingId = await settlePopupOrder(local.id, "paid");
       if (!bookingId) return new Response(null, { status: 409 });
-      if (environment === "sandbox") after(() => processPopupNotifications(bookingId));
+      after(() => processPopupNotifications(bookingId));
       return new Response(null, { status: 200 });
     }
     await db.transaction(async tx => {

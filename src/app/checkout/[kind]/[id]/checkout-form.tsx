@@ -2,9 +2,11 @@
 import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Script from "next/script";
+import type { CashfreeEnvironment } from "@/lib/cashfree";
 declare global {interface Window {Cashfree?: (options:{mode:string})=>{checkout:(options:{paymentSessionId:string;redirectTarget:string})=>Promise<{error?:{message?:string}}>};}}
-export default function CheckoutForm({ kind, id, phone, guestEmail, quotedPrice }: {
+export default function CheckoutForm({ kind, id, phone, guestEmail, quotedPrice, expectedMode }: {
   kind: "issue" | "plan" | "print_plan" | "popup"; id: string; phone?: string; guestEmail?: string; quotedPrice?: number;
+  expectedMode?: CashfreeEnvironment;
 }) {
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState(false);
@@ -25,7 +27,7 @@ export default function CheckoutForm({ kind, id, phone, guestEmail, quotedPrice 
       const response = await fetch("/api/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...Object.fromEntries(data), kind, id, quotedPrice, attemptId: attempt.current }),
+        body: JSON.stringify({ ...Object.fromEntries(data), kind, id, quotedPrice, expectedMode, attemptId: attempt.current }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "পেমেন্ট শুরু করা যায়নি।");

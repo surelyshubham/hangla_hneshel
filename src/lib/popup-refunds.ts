@@ -1,7 +1,7 @@
 import "server-only";
 import { and, eq, ne } from "drizzle-orm";
 import { paymentOrders, popupRefunds } from "@/db/schema";
-import { CashfreeRequestError, cashfreeRequest } from "@/lib/cashfree";
+import { CashfreeRequestError, cashfreeRequest, paymentEnvironment } from "@/lib/cashfree";
 import { getDatabase } from "@/lib/database";
 import type { PopupTransaction } from "@/lib/popup-data";
 import { dispatchPopupNotices, queuePopupNotice } from "@/lib/popup-notices";
@@ -11,26 +11,28 @@ export async function queuePopupRefund(tx: PopupTransaction, bookingId: string, 
 }
 
 export async function processPopupRefund(bookingId: string, fetchOnly = false) {
-  if (process.env.CASHFREE_ENV !== "sandbox") return;
   const db = getDatabase();
-  const [refund] = await db.select({ refund: popupRefunds, orderStatus: paymentOrders.status, amountPaid: paymentOrders.amountPaisa })
+  const [refund] = await db.select({ refund: popupRefunds, orderStatus: paymentOrders.status,
+    amountPaid: paymentOrders.amountPaisa, environment: paymentOrders.environment })
     .from(popupRefunds).innerJoin(paymentOrders, eq(paymentOrders.id, popupRefunds.paymentOrderId))
-    .where(eq(popupRefunds.bookingId, bookingId)).limit(1);
+    .where(and(eq(popupRefunds.bookingId, bookingId), eq(paymentOrders.kind, "popup"))).limit(1);
   if (!refund || refund.orderStatus !== "paid" || refund.refund.status === "succeeded" || refund.refund.amountPaisa > refund.amountPaid) return;
   const { id, amountPaisa, paymentOrderId, status } = refund.refund;
+  const environment = refund.environment ?? paymentEnvironment();
   const orderId = `hh_${paymentOrderId}`;
   const refundId = `r_${id}`;
   const path = `/orders/${orderId}/refunds`;
   const options = { signal: AbortSignal.timeout(12000) };
   let remote;
-  if (fetchOnly || status !== "queued") remote = await cashfreeRequest(`${path}/${refundId}`, options);
+  if (fetchOnly || status !== "queued") remote = await cashfreeRequest(`${path}/${refundId}`, options, environment);
   else {
     try {
       remote = await cashfreeRequest(path, { ...options, method: "POST", headers: { "x-idempotency-key": id },
-        body: JSON.stringify({ refund_id: refundId, refund_amount: amountPaisa / 100, refund_speed: "STANDARD", refund_note: "SUCCESS" }) });
+        body: JSON.stringify({ refund_id: refundId, refund_amount: amountPaisa / 100, refund_speed: "STANDARD",
+          refund_note: environment === "sandbox" ? "SUCCESS" : "Hangla pop-up booking deposit refund" }) }, environment);
     } catch (error) {
       if (!(error instanceof CashfreeRequestError) || ![400, 409, 422].includes(error.status)) throw error;
-      remote = await cashfreeRequest(`${path}/${refundId}`, { signal: AbortSignal.timeout(12000) });
+      remote = await cashfreeRequest(`${path}/${refundId}`, { signal: AbortSignal.timeout(12000) }, environment);
     }
   }
   if (remote?.refund_id !== refundId || remote.order_id !== orderId ||
@@ -47,6 +49,6 @@ export async function processPopupRefund(bookingId: string, fetchOnly = false) {
 
 export async function processPopupNotifications(bookingId: string) {
   try { await processPopupRefund(bookingId); }
-  catch (error) { console.error("Sandbox refund pending", error instanceof Error ? error.name : "unknown"); }
+  catch (error) { console.error("Booking refund pending", error instanceof Error ? error.name : "unknown"); }
   await dispatchPopupNotices(bookingId);
 }

@@ -6,30 +6,35 @@ export async function sendVerification(email:string,url:string){
   if(!result.ok)throw new Error("Verification email could not be sent");
 }
 
-function sandboxBookingEmailSettings() {
+function bookingEmailSettings() {
   const apiKey = process.env.BREVO_API_KEY?.trim();
   const sender = process.env.BREVO_SENDER_EMAIL?.trim();
-  return process.env.CASHFREE_ENV === "sandbox" && apiKey && sender ? { apiKey, sender } : null;
+  return apiKey && sender ? { apiKey, sender } : null;
 }
 
-export function sandboxBookingEmailConfigured() {
-  return sandboxBookingEmailSettings() !== null;
+export function bookingEmailConfigured() {
+  return bookingEmailSettings() !== null;
 }
 
-export async function sendSandboxBookingEmail(email: string, subject: string, textContent: string) {
-  const settings = sandboxBookingEmailSettings();
+export function bookingAlertRecipient() {
+  const email = process.env.BOOKING_ALERT_ADMIN_EMAIL?.trim() ?? "";
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : "";
+}
+
+export async function sendBookingEmail(email: string, subject: string, textContent: string, sandbox: boolean) {
+  const settings = bookingEmailSettings();
   if (!settings) {
-    throw new Error("Sandbox booking email is unavailable");
+    throw new Error("Booking email is unavailable");
   }
   const result = await fetch("https://api.brevo.com/v3/smtp/email", {
     method: "POST", signal: AbortSignal.timeout(7000),
     headers: { "api-key": settings.apiKey, "content-type": "application/json" },
     body: JSON.stringify({
       sender: { email: settings.sender, name: "হ্যাংলা হেঁশেল" },
-      to: [{ email }], subject, textContent, headers: { "X-Sib-Sandbox": "drop" },
+      to: [{ email }], subject, textContent, ...(sandbox ? { headers: { "X-Sib-Sandbox": "drop" } } : {}),
     }),
   });
-  if (!result.ok) throw new Error(`Sandbox email request failed (${result.status})`);
+  if (!result.ok) throw new Error(`Booking email request failed (${result.status})`);
   const data = await result.json() as { messageId?: string };
   if (!data.messageId) throw new Error("Brevo did not return a message ID");
   return data.messageId;

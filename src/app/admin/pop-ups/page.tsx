@@ -6,10 +6,11 @@ import { paymentOrders, popupBookings, popupNotices, popupRefunds, popupReplacem
 import { requireRole } from "@/lib/authorization";
 import { getDatabase } from "@/lib/database";
 import { formatPopupDate } from "@/lib/popup-rules";
-import { sandboxBookingEmailConfigured } from "@/lib/brevo";
+import { bookingAlertRecipient, bookingEmailConfigured } from "@/lib/brevo";
+import { popupPaymentEnvironment } from "@/lib/cashfree";
 import SlotForm from "./slot-form";
 import AdminBookings from "./bookings";
-import { popupApprovalEnabled } from "@/lib/popup-data";
+import { popupApprovalEnabled, popupDepositProviderConfigured } from "@/lib/popup-data";
 
 const replacementSlot = alias(popupSlots, "replacement_slot");
 
@@ -17,7 +18,8 @@ export default async function PopupsAdmin() {
   await requireRole(["administrator"]);
   const db = getDatabase();
   const approval = popupApprovalEnabled();
-  const bookingEmailReady = sandboxBookingEmailConfigured();
+  const bookingEmailReady = bookingEmailConfigured();
+  const depositMode = popupPaymentEnvironment();
   const [venues, calendar, bookings] = await Promise.all([
     db.select({ id: restaurants.id, name: restaurants.name, city: restaurants.city, active: restaurants.active })
       .from(restaurants).orderBy(asc(restaurants.name)),
@@ -29,7 +31,7 @@ export default async function PopupsAdmin() {
       venueName: restaurants.name,
       customerName: authUser.name,
       customerEmail: authUser.email,
-      payment: { status: paymentOrders.status, amount: paymentOrders.amountPaisa },
+      payment: { status: paymentOrders.status, amount: paymentOrders.amountPaisa, environment: paymentOrders.environment },
       refund: popupRefunds,
       replacement: { id: popupReplacements.id, title: replacementSlot.title, startsAt: replacementSlot.startsAt,
         partySize: popupReplacements.partySize, total: popupReplacements.totalInPaisa },
@@ -54,8 +56,13 @@ export default async function PopupsAdmin() {
         <h2>পপ-আপ ক্যালেন্ডার ও বুকিং</h2>
         <Link className="text-link" href="/admin/restaurants">রেস্তোরাঁ পরিচালনা →</Link>
       </div>
-      {approval && !bookingEmailReady && <p className="notice">বুকিংয়ের পরীক্ষামূলক ইমেল পাঠাতে Brevo সেটআপ করুন।</p>}
-      {approval && bookingEmailReady && !process.env.BOOKING_ALERT_ADMIN_EMAIL?.trim() &&
+      {approval && <p className="muted">
+        {popupDepositProviderConfigured(depositMode)
+          ? depositMode === "production" ? "₹৯৯ অগ্রিমের লাইভ পেমেন্ট চালু আছে।" : "₹৯৯ অগ্রিমের পরীক্ষামূলক পেমেন্ট চালু আছে।"
+          : "নতুন অগ্রিম পেমেন্ট এখন বন্ধ আছে।"}
+      </p>}
+      {approval && !bookingEmailReady && <p className="notice">বুকিংয়ের ইমেল পাঠাতে Brevo সেটআপ করুন।</p>}
+      {approval && bookingEmailReady && !bookingAlertRecipient() &&
         <p className="notice">বুকিংয়ের খবর পেতে অ্যাডমিনের ইমেল ঠিকানা সেট করুন।</p>}
       {venues.length > 0 ? (
         <details className="panel popup-editor" open={calendar.length === 0}>

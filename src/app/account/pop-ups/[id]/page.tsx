@@ -1,8 +1,9 @@
 import { notFound } from "next/navigation";
 import Link from "@/app/components/pending-link";
 import { requireReader } from "@/lib/authorization";
+import { popupPaymentEnvironment } from "@/lib/cashfree";
 import { popupApprovalEnabled, popupBookingNotice, popupDepositsConfigured, readerPopupBookings, upcomingPopups } from "@/lib/popup-data";
-import { bookingDateInIndia, bookingDepositPaisa, formatPopupAmount, formatPopupDate, formatRestaurantRate, isPopupId, popupStatusLabel } from "@/lib/popup-rules";
+import { bookingDateInIndia, bookingDepositPaisa, formatPopupAmount, formatPopupDate, formatRestaurantRate, isPopupId, popupStatusLabel, withinCashfreeRefundWindow } from "@/lib/popup-rules";
 import BookingForm from "../booking-form";
 
 export default async function PopupBookingPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ replace?: string }> }) {
@@ -18,9 +19,12 @@ export default async function PopupBookingPage({ params, searchParams }: { param
   const replacing = existing && existing.booking.status === "confirmed" && existing.booking.id === query.replace && !existing.replacementId;
   const ownSeats = replacing && own ? (event ? own.booking.partySize : 1) : 0;
   const remaining = Math.max(0, item.slot.capacity - item.used + ownSeats);
-  const pendingCheckout = existing?.booking.status === "awaiting_deposit" && existing.booking.holdUntil && existing.booking.holdUntil > new Date();
+  const now = new Date();
+  const pendingCheckout = existing?.booking.status === "awaiting_deposit" && existing.booking.holdUntil && existing.booking.holdUntil > now;
+  const environment = popupPaymentEnvironment();
   const depositsEnabled = popupDepositsConfigured(reader.email);
-  const bookingNotice = popupBookingNotice(reader);
+  const bookingNotice = popupBookingNotice(reader) ??
+    (environment === "production" && !withinCashfreeRefundWindow(item.slot.startsAt, now) ? "অনুষ্ঠানের ১৮০ দিনের মধ্যে অগ্রিম দেওয়া যাবে।" : null);
   return (
     <>
       <Link className="text-link" href={event ? "/account/pop-ups" : `/account/restaurants/${item.slot.restaurantId}`}>← সময়সূচিতে ফিরুন</Link>
@@ -49,7 +53,7 @@ export default async function PopupBookingPage({ params, searchParams }: { param
           deposit={replacing ? 0 : approval ? bookingDepositPaisa : depositsEnabled ? item.slot.depositInPaisa : 0}
           minGuests={event ? 1 : item.minGuests}
           maxGuests={event ? remaining : item.maxGuests}
-          sandbox={process.env.CASHFREE_ENV === "sandbox"}
+          sandbox={environment === "sandbox"}
           approval={approval}
           replacementId={replacing ? existing?.booking.id : undefined}
         />

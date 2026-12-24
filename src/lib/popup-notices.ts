@@ -1,11 +1,11 @@
 import "server-only";
 import { and, eq, isNull, lt, or } from "drizzle-orm";
 import { authUser } from "@/db/auth-schema";
-import { popupBookings, popupNotices, popupSlots, restaurants } from "@/db/schema";
+import { paymentOrders, popupBookings, popupNotices, popupSlots, restaurants } from "@/db/schema";
 import { getDatabase } from "@/lib/database";
 import type { PopupTransaction } from "@/lib/popup-data";
 import { formatPopupDate } from "@/lib/popup-rules";
-import { sandboxBookingEmailConfigured, sendSandboxBookingEmail } from "@/lib/brevo";
+import { bookingAlertRecipient, bookingEmailConfigured, sendBookingEmail } from "@/lib/brevo";
 
 const subjects = {
   request: "নতুন পপ-আপ বুকিং অনুরোধ",
@@ -19,7 +19,7 @@ const subjects = {
 
 export async function queuePopupNotice(tx: PopupTransaction, bookingId: string, kind: keyof typeof subjects,
   reference = bookingId, targetSlotId?: string, partySize?: number) {
-  if (process.env.CASHFREE_ENV !== "sandbox" || !process.env.BETTER_AUTH_URL) return;
+  if (!process.env.BETTER_AUTH_URL) return;
   const [booking] = await tx.select({ email: authUser.email, partySize: popupBookings.partySize,
     slotId: popupBookings.slotId, reason: popupBookings.reviewReason }).from(popupBookings)
     .innerJoin(authUser, eq(authUser.id, popupBookings.userId)).where(eq(popupBookings.id, bookingId));
@@ -33,18 +33,21 @@ export async function queuePopupNotice(tx: PopupTransaction, bookingId: string, 
   const status = admin ? "বুকিং পেমেন্ট যাচাই হয়েছে বা আগের বুকিং বদলের অনুরোধ এসেছে। অনুমোদন দিতে প্যানেলে যান।" : booking.reason;
   await tx.insert(popupNotices).values({
     key: `${kind}:${reference}`, bookingId, kind, subject,
-    recipient: admin ? process.env.BOOKING_ALERT_ADMIN_EMAIL?.trim() ?? "" : booking.email,
+    recipient: admin ? bookingAlertRecipient() : booking.email,
     body: [subject, slot.title, slot.venue, `${formatPopupDate(slot.start)} (IST)`,
       `অতিথি বা আসন ${partySize ?? booking.partySize}`, `বুকিং নম্বর ${bookingId}`, status, new URL(path, process.env.BETTER_AUTH_URL).href].filter(Boolean).join("\n"),
   }).onConflictDoNothing();
 }
 
 export async function dispatchPopupNotices(bookingId: string) {
-  if (!sandboxBookingEmailConfigured()) return;
+  if (!bookingEmailConfigured()) return;
   const db = getDatabase();
-  const pending = await db.select().from(popupNotices).where(and(eq(popupNotices.bookingId, bookingId), isNull(popupNotices.acceptedAt)));
-  for (const notice of pending) {
-    const recipient = notice.recipient || process.env.BOOKING_ALERT_ADMIN_EMAIL?.trim();
+  const pending = await db.select({ notice: popupNotices, environment: paymentOrders.environment }).from(popupNotices)
+    .innerJoin(popupBookings, eq(popupBookings.id, popupNotices.bookingId))
+    .leftJoin(paymentOrders, eq(paymentOrders.id, popupBookings.paymentOrderId))
+    .where(and(eq(popupNotices.bookingId, bookingId), isNull(popupNotices.acceptedAt)));
+  for (const { notice, environment } of pending) {
+    const recipient = notice.recipient || bookingAlertRecipient();
     if (!recipient) continue;
     const now = new Date();
     const [claimed] = await db.update(popupNotices).set({ attempts: notice.attempts + 1, lastAttemptAt: now }).where(and(
@@ -53,10 +56,10 @@ export async function dispatchPopupNotices(bookingId: string) {
     )).returning({ key: popupNotices.key });
     if (!claimed) continue;
     try {
-      const messageId = await sendSandboxBookingEmail(recipient, notice.subject, notice.body);
+      const messageId = await sendBookingEmail(recipient, notice.subject, notice.body, environment !== "production");
       await db.update(popupNotices).set({ acceptedAt: new Date(), providerId: messageId }).where(eq(popupNotices.key, notice.key));
     } catch (error) {
-      console.error("Sandbox booking email pending", notice.kind, error instanceof Error ? error.name : "unknown");
+      console.error("Booking email pending", notice.kind, error instanceof Error ? error.name : "unknown");
     }
   }
 }

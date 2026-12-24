@@ -5,7 +5,7 @@ export class CashfreeRequestError extends Error {
     this.name = "CashfreeRequestError";
   }
 }
-type CashfreeEnvironment = "sandbox" | "production";
+export type CashfreeEnvironment = "sandbox" | "production";
 
 export function paymentEnvironment(): CashfreeEnvironment | null {
   const value = process.env.CASHFREE_ENV;
@@ -14,6 +14,10 @@ export function paymentEnvironment(): CashfreeEnvironment | null {
 
 export function cataloguePaymentEnvironment() {
   return process.env.CASHFREE_CATALOGUE_ENV === "production" ? "production" : paymentEnvironment();
+}
+
+export function popupPaymentEnvironment() {
+  return process.env.CASHFREE_POPUP_ENV === "production" ? "production" : paymentEnvironment();
 }
 
 export function cashfreeCredentials(environment = paymentEnvironment()) {

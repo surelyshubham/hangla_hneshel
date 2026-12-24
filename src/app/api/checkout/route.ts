@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { and,eq,isNull } from "drizzle-orm";
 import { auth } from "@/lib/auth";
-import { cashfreeConfigured,cashfreeRequest,cashfreeTesterAllowed,cataloguePaymentEnvironment,guestIssueCheckoutEnabled,paymentEnvironment,printCheckoutEnabled,productCheckoutConfigured } from "@/lib/cashfree";
+import { cashfreeConfigured,cashfreeRequest,cashfreeTesterAllowed,cataloguePaymentEnvironment,guestIssueCheckoutEnabled,printCheckoutEnabled,productCheckoutConfigured } from "@/lib/cashfree";
 import { getDatabase } from "@/lib/database";
 import { issueEntitlements,paymentOrders,subscriptionPlans } from "@/db/schema";
 import { publishedIssue } from "@/lib/issue-queries";
 import { issueCanBePurchased } from "@/lib/reader-rules";
-import { popupDepositProviderConfigured, popupDepositsConfigured } from "@/lib/popup-data";
+import { popupDepositProviderConfigured } from "@/lib/popup-data";
 import { preparePopupPayment } from "@/lib/popup-payments";
 import { allowGuestCheckoutAttempt, guestCheckoutEmail, startGuestIssueOrder, startPrintOrder } from "@/lib/guest-issue-orders";
 import { isPopupId } from "@/lib/popup-rules";
@@ -56,8 +56,7 @@ export async function POST(request:Request){
     }
     if (!session?.user.emailVerified) return Response.json({ error: "যাচাইকৃত অ্যাকাউন্টে লগইন করুন।" }, { status: 401 });
     if (kind === "popup") {
-      if (!popupDepositsConfigured(session.user.email)) return Response.json({ error: "পপ-আপের অনলাইন অগ্রিম এখন চালু নেই।" }, { status: 503 });
-      const payment = await preparePopupPayment(id, session.user.id);
+      const payment = await preparePopupPayment(id, session.user, fields.expectedMode);
       if (!payment) return Response.json({ error: "এই বুকিংয়ে এখন অগ্রিম দেওয়া যাচ্ছে না।" }, { status: 409 });
       const order = await cashfreeRequest("/orders", {
         method: "POST",
@@ -77,11 +76,11 @@ export async function POST(request:Request){
             notify_url: `${expected}/api/cashfree/webhook`,
           },
         }),
-      });
+      }, payment.environment);
       if (order.order_status !== "ACTIVE" || typeof order.payment_session_id !== "string") {
         return Response.json({ error: "এই অগ্রিমের অবস্থা আপনার বুকিংয়ে দেখুন।" }, { status: 409 });
       }
-      return Response.json({ paymentSessionId: order.payment_session_id, mode: paymentEnvironment() }, { headers: { "Cache-Control": "no-store" } });
+      return Response.json({ paymentSessionId: order.payment_session_id, mode: payment.environment }, { headers: { "Cache-Control": "no-store" } });
     }
     if (!productCheckoutConfigured(kind)) return Response.json({error:"এই পণ্যের পেমেন্ট সুবিধা এখনো চালু হয়নি।"},{status:503});
     if (kind === "issue" && !publicIssue && !cashfreeTesterAllowed(session.user.email, catalogueEnvironment)) return Response.json({error:"পরীক্ষামূলক কেনাকাটা শুধু অনুমোদিত অ্যাকাউন্টের জন্য।"},{status:403});

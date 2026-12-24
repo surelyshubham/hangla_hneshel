@@ -1,28 +1,31 @@
 import "server-only";
 import { and, asc, eq, gt, isNotNull, ne, or, sql } from "drizzle-orm";
 import { popupBookings, popupReplacements, popupSlots, restaurants } from "@/db/schema";
-import { cashfreeConfigured, cashfreeCredentialsConfigured, cashfreeTesterAllowed, sandboxCheckoutTesters } from "@/lib/cashfree";
+import { cashfreeConfigured, cashfreeCredentials, cashfreeTesterAllowed, popupPaymentEnvironment, sandboxCheckoutTesters } from "@/lib/cashfree";
 import { getDatabase } from "@/lib/database";
+import { bookingEmailConfigured, bookingAlertRecipient } from "@/lib/brevo";
 
-export function popupDepositProviderConfigured() {
-  return process.env.ENABLE_POPUP_DEPOSITS === "true" &&
-    (cashfreeConfigured() || (popupApprovalEnabled() && cashfreeCredentialsConfigured()));
+export function popupDepositProviderConfigured(environment = popupPaymentEnvironment()) {
+  if (process.env.ENABLE_POPUP_DEPOSITS !== "true" || !cashfreeCredentials(environment)) return false;
+  if (environment === "production") return bookingEmailConfigured() && Boolean(bookingAlertRecipient());
+  return cashfreeConfigured(environment) || popupApprovalEnabled();
 }
 
-export function popupDepositsConfigured(email: string) {
-  if (!popupDepositProviderConfigured()) return false;
-  if (process.env.CASHFREE_ENV !== "sandbox") return true;
-  return sandboxCheckoutTesters().length ? cashfreeTesterAllowed(email) : cashfreeConfigured();
+export function popupDepositsConfigured(email: string, environment = popupPaymentEnvironment()) {
+  if (!popupDepositProviderConfigured(environment)) return false;
+  if (environment !== "sandbox") return true;
+  return sandboxCheckoutTesters(environment).length
+    ? cashfreeTesterAllowed(email, environment) : cashfreeConfigured(environment);
 }
 
 export function popupApprovalEnabled() {
-  return process.env.CASHFREE_ENV === "sandbox" && process.env.ENABLE_POPUP_APPROVAL === "true";
+  return popupPaymentEnvironment() === "production" || process.env.ENABLE_POPUP_APPROVAL === "true";
 }
 
 export function popupBookingNotice(reader: { email: string; emailVerified: boolean }) {
   if (!reader.emailVerified) return "বুকিং করতে আপনার ইমেল যাচাই করুন।";
   if (!popupApprovalEnabled() || popupDepositsConfigured(reader.email)) return null;
-  return popupDepositProviderConfigured() && sandboxCheckoutTesters().length
+  return popupDepositProviderConfigured() && sandboxCheckoutTesters(popupPaymentEnvironment()).length
     ? "পরীক্ষামূলক বুকিং শুধু অনুমোদিত অ্যাকাউন্টের জন্য। অনুমোদিত ইমেল দিয়ে লগইন করুন।"
     : "অনলাইন বুকিং এখন বন্ধ আছে।";
 }

@@ -34,6 +34,10 @@ export const popupStatusLabel = {
 
 export const bookingDepositPaisa = 9900;
 
+export function withinCashfreeRefundWindow(startsAt: Date, now: Date) {
+  return startsAt.getTime() - now.getTime() < 180 * 24 * 60 * 60 * 1000;
+}
+
 export function bookingDateInIndia(value: Date) {
   return new Date(value.getTime() + 330 * 60_000).toISOString().slice(0, 10);
 }

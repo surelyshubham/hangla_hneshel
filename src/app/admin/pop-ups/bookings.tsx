@@ -9,7 +9,7 @@ type Item = {
   venueName: string;
   customerName: string;
   customerEmail: string;
-  payment: { status: string; amount: number } | null;
+  payment: { status: string; amount: number; environment: "sandbox" | "production" | null } | null;
   refund: typeof popupRefunds.$inferSelect | null;
   replacement: { id: string | null; title: string | null; startsAt: Date | null; partySize: number | null; total: number | null };
   pendingNotice: boolean;
@@ -34,7 +34,8 @@ export default function AdminBookings({ items, approval }: { items: Item[]; appr
             <div><dt>গ্রাহক</dt><dd>{customerName} · {customerEmail} · {booking.phone}</dd></div>
             <div><dt>{slot.kind === "event" ? "আসন" : "অতিথি"}</dt><dd>{number.format(booking.partySize)}</dd></div>
             <div><dt>মূল্য</dt><dd>মোট {formatPopupAmount(booking.totalInPaisa)} · অগ্রিম {formatPopupAmount(booking.depositInPaisa)}</dd></div>
-            <div><dt>গৃহীত পেমেন্ট</dt><dd>{formatPopupAmount(payment?.status === "paid" ? payment.amount : 0)}</dd></div>
+            <div><dt>গৃহীত পেমেন্ট</dt><dd>{formatPopupAmount(payment?.status === "paid" ? payment.amount : 0)}
+              {payment?.environment && <small> · {payment.environment === "sandbox" ? "পরীক্ষামূলক" : "লাইভ"}</small>}</dd></div>
             {refund && <div><dt>ফেরত</dt><dd>{formatPopupAmount(refund.amountPaisa)} · {popupRefundStatusLabel(refund.status)}</dd></div>}
             {booking.purpose && <div><dt>অনুষ্ঠানের ধরন</dt><dd>{booking.purpose}</dd></div>}
             {booking.requirements && <div><dt>প্রয়োজন</dt><dd>{booking.requirements}</dd></div>}
@@ -46,7 +47,7 @@ export default function AdminBookings({ items, approval }: { items: Item[]; appr
             <p>{replacement.title} · {formatPopupDate(replacement.startsAt)} (IST) · {replacement.partySize} জন · {formatPopupAmount(replacement.total ?? 0)}</p>
             <ReviewPopupForm id={replacement.id} replacement />
           </section>}
-          {approval && pendingNotice && <p className="muted">পরীক্ষামূলক ইমেল যাচাই বাকি।</p>}
+          {approval && pendingNotice && <p className="muted">বুকিংয়ের ইমেল পাঠানো বাকি।</p>}
           {approval && (booking.approvalRequired || pendingNotice || refund) && <RetryPopupForm id={booking.id} />}
           {status === "awaiting_deposit" && booking.paymentOrderId && <BookingAdminAction id={booking.id} payment />}
           {!booking.paymentOrderId && (status === "confirmed" || status === "awaiting_deposit") &&

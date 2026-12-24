@@ -45,7 +45,7 @@ export default function SlotForm({ venues, slot, approval }: { venues: Venue[]; 
         <label>মোট আসন<input name="capacity" type="number" min={1} max={10000} required defaultValue={slot?.kind === "event" ? slot.capacity : undefined} /></label>
         <label>প্রতি আসনের মূল্য (₹)<input name="ticketPrice" type="number" min={0} max="9999999.99" step="0.01" required defaultValue={slot?.kind === "event" ? (slot.ticketPriceInPaisa / 100).toFixed(2) : undefined} /></label>
       </div>}
-      {approval ? <p>একটি বুকিংয়ে পরীক্ষামূলক অগ্রিম {formatPopupAmount(bookingDepositPaisa)}। একই বুকিংয়ে একাধিক আসন নিলেও অগ্রিমের পরিমাণ একই।</p> : <>
+      {approval ? <p>একটি বুকিংয়ে অগ্রিম {formatPopupAmount(bookingDepositPaisa)}। একই বুকিংয়ে একাধিক আসন নিলেও অগ্রিমের পরিমাণ একই।</p> : <>
         <label>{kind === "event" ? "প্রতি আসনে অগ্রিম (₹)" : "প্রতি বুকিংয়ে অগ্রিম (₹)"}
           <input name="deposit" type="number" min={0} max="9999999.99" step="0.01" defaultValue={(Number(slot?.depositInPaisa ?? 0) / 100).toFixed(2)} />
         </label>

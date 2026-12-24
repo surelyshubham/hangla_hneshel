@@ -148,7 +148,7 @@ export async function decidePopupRequest(decision: "approve" | "decline", _previ
     revalidatePath("/account", "layout");
     return { message: decision === "approve" ? "অনুমোদন দেওয়া হয়েছে।" : "অনুরোধ প্রত্যাখ্যান করা হয়েছে।" };
   } catch (error) {
-    console.error("Sandbox booking decision failed", error instanceof Error ? error.name : "unknown");
+    console.error("Booking decision failed", error instanceof Error ? error.name : "unknown");
     return { message: "সিদ্ধান্ত সংরক্ষণ করা যায়নি।" };
   }
 }

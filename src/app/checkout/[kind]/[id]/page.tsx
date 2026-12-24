@@ -4,9 +4,9 @@ import Link from "@/app/components/pending-link";
 import PublicHeader from "@/app/components/public-header";
 import SupportLinks from "@/app/components/support-links";
 import { getRequestSession } from "@/lib/authorization";
-import { cataloguePaymentEnvironment, guestIssueCheckoutEnabled, printCheckoutEnabled, productCheckoutAccess, sandboxCheckoutTesters } from "@/lib/cashfree";
+import { cataloguePaymentEnvironment, guestIssueCheckoutEnabled, paymentEnvironment, popupPaymentEnvironment, printCheckoutEnabled, productCheckoutAccess, sandboxCheckoutTesters } from "@/lib/cashfree";
 import { getDatabase } from "@/lib/database";
-import { popupBookings,popupSlots,subscriptionPlans } from "@/db/schema";
+import { paymentOrders,popupBookings,popupSlots,subscriptionPlans } from "@/db/schema";
 import { popupBookingNotice, popupDepositsConfigured } from "@/lib/popup-data";
 import { formatPopupAmount, formatPopupDate, isPopupId } from "@/lib/popup-rules";
 import { publishedIssue } from "@/lib/issue-queries";
@@ -27,10 +27,13 @@ export default async function Checkout({params}:{params:Promise<{kind:string;id:
       title: popupSlots.title, amount: popupBookings.depositInPaisa, total: popupBookings.totalInPaisa,
       status: popupBookings.status, phone: popupBookings.phone, expires: popupBookings.holdUntil,
       approval: popupBookings.approvalRequired, fee: popupBookings.gatewayFeeInPaisa,
+      orderId: popupBookings.paymentOrderId, orderEnvironment: paymentOrders.environment,
     }).from(popupBookings).innerJoin(popupSlots, eq(popupSlots.id, popupBookings.slotId))
+      .leftJoin(paymentOrders, eq(popupBookings.paymentOrderId, paymentOrders.id))
       .where(and(eq(popupBookings.id, id), eq(popupBookings.userId, session.user.id)));
     if (!item) notFound();
     if (item.status !== "awaiting_deposit" || !item.expires || item.expires <= new Date()) redirect("/account/bookings");
+    const environment = item.orderId ? item.orderEnvironment ?? paymentEnvironment() : popupPaymentEnvironment();
     return (
       <>
         <PublicHeader />
@@ -42,9 +45,9 @@ export default async function Checkout({params}:{params:Promise<{kind:string;id:
           {item.fee > 0 && <p>ফি {formatPopupAmount(item.fee)} · এখন মোট পেমেন্ট {formatPopupAmount(item.amount + item.fee)}</p>}
           <p>সময় ধরে রাখা হয়েছে {formatPopupDate(item.expires)} পর্যন্ত (IST)। {item.approval ? "পেমেন্ট যাচাই হলে আপনার অনুরোধ অনুমোদনের জন্য পাঠানো হবে।" : "পেমেন্ট যাচাই হলে বুকিং নিশ্চিত হবে।"}</p>
           {item.approval && <p>অনুষ্ঠান শুরুর আগে বাতিল করলে ₹৯৯ ফেরত পাবেন। অনুরোধ প্রত্যাখ্যাত হলে পুরো পেমেন্ট ফেরত পাবেন। অনুমোদন পেলে অগ্রিম মূল বিলের সঙ্গে সমন্বয় করা হবে।</p>}
-          {process.env.CASHFREE_ENV === "sandbox" && <p>এটি পরীক্ষামূলক পেমেন্ট।</p>}
-          {popupDepositsConfigured(session.user.email) && session.user.emailVerified
-            ? <CheckoutForm kind={kind} id={id} phone={item.phone} />
+          {environment === "sandbox" && <p>এটি পরীক্ষামূলক পেমেন্ট।</p>}
+          {environment && popupDepositsConfigured(session.user.email, environment) && session.user.emailVerified
+            ? <CheckoutForm kind={kind} id={id} phone={item.phone} expectedMode={environment} />
             : <p>{popupBookingNotice(session.user) ?? "এখন অনলাইন অগ্রিম দেওয়া যাচ্ছে না।"}</p>}
           <Link className="text-link" href="/contact">সহায়তার জন্য যোগাযোগ</Link>
         </main>

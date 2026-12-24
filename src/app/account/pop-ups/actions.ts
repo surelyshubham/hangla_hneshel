@@ -6,9 +6,10 @@ import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { popupBookings, popupReplacements, popupSlots, restaurants } from "@/db/schema";
 import { requireReader } from "@/lib/authorization";
+import { popupPaymentEnvironment } from "@/lib/cashfree";
 import { getDatabase } from "@/lib/database";
 import { availablePopupCapacity, bookingConsumesCapacity, lockPopupReader, popupApprovalEnabled, popupBookingNotice, popupDepositsConfigured } from "@/lib/popup-data";
-import { bookingDateInIndia, bookingDepositPaisa, isPopupId, normalizePopupPhone, popupPrice } from "@/lib/popup-rules";
+import { bookingDateInIndia, bookingDepositPaisa, isPopupId, normalizePopupPhone, popupPrice, withinCashfreeRefundWindow } from "@/lib/popup-rules";
 import { dispatchPopupNotices, queuePopupNotice } from "@/lib/popup-notices";
 import { cancelReaderPopup } from "@/lib/popup-review";
 import { processPopupNotifications } from "@/lib/popup-refunds";
@@ -46,6 +47,9 @@ export async function reservePopup(_previous: { message: string }, form: FormDat
       const [slot] = await tx.select().from(popupSlots).where(eq(popupSlots.id, slotId)).for("update");
       const now = new Date();
       if (!slot?.active || slot.startsAt <= now) return { message: "এই সময় আর বুক করা যাচ্ছে না।" };
+      if (!replacementId && popupPaymentEnvironment() === "production" && !withinCashfreeRefundWindow(slot.startsAt, now)) {
+        return { message: "অনুষ্ঠানের ১৮০ দিনের মধ্যে অগ্রিম দেওয়া যাবে।" };
+      }
       const [venue] = await tx.select({
         active: restaurants.active, minGuests: restaurants.minGuests, maxGuests: restaurants.maxGuests,
         priceUnit: restaurants.priceUnit, priceInPaisa: restaurants.priceInPaisa,
