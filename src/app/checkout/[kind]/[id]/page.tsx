@@ -4,7 +4,7 @@ import Link from "@/app/components/pending-link";
 import PublicHeader from "@/app/components/public-header";
 import SupportLinks from "@/app/components/support-links";
 import { getRequestSession } from "@/lib/authorization";
-import { guestIssueCheckoutEnabled, printCheckoutEnabled, productCheckoutAccess, sandboxCheckoutTesters } from "@/lib/cashfree";
+import { cataloguePaymentEnvironment, guestIssueCheckoutEnabled, printCheckoutEnabled, productCheckoutAccess, sandboxCheckoutTesters } from "@/lib/cashfree";
 import { getDatabase } from "@/lib/database";
 import { popupBookings,popupSlots,subscriptionPlans } from "@/db/schema";
 import { popupBookingNotice, popupDepositsConfigured } from "@/lib/popup-data";
@@ -69,7 +69,7 @@ export default async function Checkout({params}:{params:Promise<{kind:string;id:
   const directCheckout = kind === "issue" && guestIssueCheckoutEnabled();
   const access = print ? (printCheckoutEnabled() ? "ready" : "closed") : directCheckout ? "ready" : productCheckoutAccess(kind, session?.user);
   const guestEmail = print || (directCheckout && !session?.user.emailVerified) ? session?.user.email ?? "" : undefined;
-  const sandbox = process.env.CASHFREE_ENV === "sandbox";
+  const sandbox = cataloguePaymentEnvironment() === "sandbox";
   return (
     <>
       <PublicHeader />

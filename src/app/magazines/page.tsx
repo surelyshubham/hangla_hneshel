@@ -1,5 +1,5 @@
 import Link from "@/app/components/pending-link";
-import { productCheckoutConfigured } from "@/lib/cashfree";
+import { cataloguePaymentEnvironment, productCheckoutConfigured } from "@/lib/cashfree";
 import AdSlot from "@/app/components/ad-slot";
 import PublicHeader from "@/app/components/public-header";
 import SiteFooter from "@/app/components/site-footer";
@@ -13,7 +13,7 @@ export default async function MagazinesPage() {
     <Link className="text-link" href="/">← হোমে ফিরুন</Link>
     <div className="page-intro"><span className="eyebrow">ডিজিটাল সংগ্রহ</span><h1 className="section-title">সব ম্যাগাজিন</h1></div>
     {issues.length ? <section className="issue-list"><h2>প্রকাশিত সংখ্যা</h2><div className="cards">
-      {issues.map(issue=><IssueCard key={issue.id} issue={issue} checkoutEnabled={checkoutEnabled} sandbox={process.env.CASHFREE_ENV === "sandbox"}/>)}
+      {issues.map(issue=><IssueCard key={issue.id} issue={issue} checkoutEnabled={checkoutEnabled} sandbox={cataloguePaymentEnvironment() === "sandbox"}/>)}
     </div></section> : <div className="empty-state">
       <h2>ম্যাগাজিন শীঘ্রই আসছে</h2>
     </div>}

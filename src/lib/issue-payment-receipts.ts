@@ -3,6 +3,7 @@ import { and, eq, isNull, lt, or } from "drizzle-orm";
 import { issuePaymentReceipts, paymentOrders, subscriptions } from "@/db/schema";
 import { sendIssueReceiptEmail } from "@/lib/brevo";
 import { getDatabase } from "@/lib/database";
+import { merchantLegalName } from "@/lib/merchant-details";
 
 export async function dispatchIssuePaymentReceipt(orderId: string) {
   const db = getDatabase();
@@ -20,7 +21,6 @@ export async function dispatchIssuePaymentReceipt(orderId: string) {
   )).returning({ orderId: issuePaymentReceipts.orderId });
   if (!claimed) return false;
 
-  const seller = process.env.MERCHANT_LEGAL_NAME?.trim() || "হ্যাংলা হেঁশেল";
   const subject = receipt.sandbox ? "পরীক্ষামূলক ম্যাগাজিন পেমেন্টের রসিদ" : "ম্যাগাজিন পেমেন্টের রসিদ";
   const amount = new Intl.NumberFormat("bn-IN", { style: "currency", currency: "INR" }).format(order.amountPaisa / 100);
   const formatDate = new Intl.DateTimeFormat("bn-IN", { dateStyle: "long", timeZone: "Asia/Kolkata" });
@@ -35,7 +35,7 @@ export async function dispatchIssuePaymentReceipt(orderId: string) {
   const taxes = print ? " · জিএসটি ও ডাক খরচসহ" : order.kind === "plan" ? " · জিএসটি সহ" : "";
   const text = [
     receipt.sandbox ? "আপনার পরীক্ষামূলক পেমেন্ট সফল হয়েছে। বাস্তবে কোনো টাকা কাটা হয়নি।" : "আপনার ম্যাগাজিন পেমেন্ট সফল হয়েছে।",
-    "", receipt.sandbox ? "পরীক্ষামূলক ইনভয়েস" : "পেমেন্টের বিবরণ", seller, process.env.MERCHANT_BUSINESS_ADDRESS?.trim(),
+    "", receipt.sandbox ? "পরীক্ষামূলক ইনভয়েস" : "পেমেন্টের বিবরণ", merchantLegalName, process.env.MERCHANT_BUSINESS_ADDRESS?.trim(),
     `অর্ডার নম্বর: ${orderId}`, `তারিখ: ${date}`, `ইমেল: ${receipt.recipient}`,
     `পণ্য: ${order.title}`, "পরিমাণ: ১", `মোট পরিশোধিত: ${amount} (INR)${taxes}`,
     order.durationMonths ? `মেয়াদ: ${new Intl.NumberFormat("bn-IN").format(order.durationMonths)} মাস` : undefined,

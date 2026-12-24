@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and,eq,isNull } from "drizzle-orm";
 import { auth } from "@/lib/auth";
-import { cashfreeConfigured,cashfreeRequest,cashfreeTesterAllowed,guestIssueCheckoutEnabled,paymentEnvironment,printCheckoutEnabled,productCheckoutConfigured } from "@/lib/cashfree";
+import { cashfreeConfigured,cashfreeRequest,cashfreeTesterAllowed,cataloguePaymentEnvironment,guestIssueCheckoutEnabled,paymentEnvironment,printCheckoutEnabled,productCheckoutConfigured } from "@/lib/cashfree";
 import { getDatabase } from "@/lib/database";
 import { issueEntitlements,paymentOrders,subscriptionPlans } from "@/db/schema";
 import { publishedIssue } from "@/lib/issue-queries";
@@ -13,7 +13,8 @@ import { isPopupId } from "@/lib/popup-rules";
 import { readDeliveryAddress, validSubscriptionTerm } from "@/lib/subscription-rules";
 export const runtime="nodejs";
 export async function POST(request:Request){
-  if (!cashfreeConfigured() && !popupDepositProviderConfigured()) return Response.json({error:"পেমেন্ট সুবিধা এখনো চালু হয়নি।"},{status:503});
+  const catalogueEnvironment = cataloguePaymentEnvironment();
+  if (!cashfreeConfigured(catalogueEnvironment) && !popupDepositProviderConfigured()) return Response.json({error:"পেমেন্ট সুবিধা এখনো চালু হয়নি।"},{status:503});
   const origin=request.headers.get("origin"),expected=new URL(process.env.BETTER_AUTH_URL!).origin;
   if(origin!==expected)return Response.json({error:"অনুরোধটি গ্রহণ করা যায়নি।"},{status:403});
   if (Number(request.headers.get("content-length") ?? 0) > 4096) return new Response(null, { status: 413 });
@@ -80,10 +81,10 @@ export async function POST(request:Request){
       if (order.order_status !== "ACTIVE" || typeof order.payment_session_id !== "string") {
         return Response.json({ error: "এই অগ্রিমের অবস্থা আপনার বুকিংয়ে দেখুন।" }, { status: 409 });
       }
-      return Response.json({ paymentSessionId: order.payment_session_id, mode: process.env.CASHFREE_ENV }, { headers: { "Cache-Control": "no-store" } });
+      return Response.json({ paymentSessionId: order.payment_session_id, mode: paymentEnvironment() }, { headers: { "Cache-Control": "no-store" } });
     }
     if (!productCheckoutConfigured(kind)) return Response.json({error:"এই পণ্যের পেমেন্ট সুবিধা এখনো চালু হয়নি।"},{status:503});
-    if (kind === "issue" && !publicIssue && !cashfreeTesterAllowed(session.user.email)) return Response.json({error:"পরীক্ষামূলক কেনাকাটা শুধু অনুমোদিত অ্যাকাউন্টের জন্য।"},{status:403});
+    if (kind === "issue" && !publicIssue && !cashfreeTesterAllowed(session.user.email, catalogueEnvironment)) return Response.json({error:"পরীক্ষামূলক কেনাকাটা শুধু অনুমোদিত অ্যাকাউন্টের জন্য।"},{status:403});
     const db=getDatabase();let title:string,amountPaisa:number,durationMonths:number|null=null;
     if (kind === "issue") {
       const item = await publishedIssue(id);
@@ -100,9 +101,9 @@ export async function POST(request:Request){
       if (quotedPrice !== item.priceInPaisa) return Response.json({ error: "প্ল্যানের মূল্য পরিবর্তিত হয়েছে। নতুন মূল্য দেখতে পৃষ্ঠাটি আবার খুলুন।" }, { status: 409 });
       title = item.title; amountPaisa = item.priceInPaisa; durationMonths = item.durationMonths;
     }
-    const orderId=randomUUID();await db.insert(paymentOrders).values({id:orderId,userId:session.user.id,kind,issueId:kind==="issue"?id:null,planId:kind==="plan"?id:null,title,amountPaisa,durationMonths,environment:paymentEnvironment()});
-    const order=await cashfreeRequest("/orders",{method:"POST",body:JSON.stringify({order_id:`hh_${orderId}`,order_amount:amountPaisa/100,order_currency:"INR",customer_details:{customer_id:session.user.id,customer_email:session.user.email,customer_phone:phone,customer_name:session.user.name},order_meta:{return_url:`${expected}/account/history?order_id={order_id}`,notify_url:`${expected}/api/cashfree/webhook`}})});
+    const orderId=randomUUID();await db.insert(paymentOrders).values({id:orderId,userId:session.user.id,kind,issueId:kind==="issue"?id:null,planId:kind==="plan"?id:null,title,amountPaisa,durationMonths,environment:catalogueEnvironment});
+    const order=await cashfreeRequest("/orders",{method:"POST",body:JSON.stringify({order_id:`hh_${orderId}`,order_amount:amountPaisa/100,order_currency:"INR",customer_details:{customer_id:session.user.id,customer_email:session.user.email,customer_phone:phone,customer_name:session.user.name},order_meta:{return_url:`${expected}/account/history?order_id={order_id}`,notify_url:`${expected}/api/cashfree/webhook`}})}, catalogueEnvironment);
     if(typeof order.payment_session_id!=="string")throw new Error("Missing payment session");
-    return Response.json({paymentSessionId:order.payment_session_id,mode:process.env.CASHFREE_ENV},{headers:{"Cache-Control":"no-store"}});
+    return Response.json({paymentSessionId:order.payment_session_id,mode:catalogueEnvironment},{headers:{"Cache-Control":"no-store"}});
   }catch(error){console.error("Checkout initialization failed",error instanceof Error?error.name:"unknown error");return Response.json({error:"পেমেন্ট শুরু করা যায়নি। আবার চেষ্টা করুন।"},{status:502});}
 }

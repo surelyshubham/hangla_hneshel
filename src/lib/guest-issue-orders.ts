@@ -4,7 +4,7 @@ import { isIP } from "node:net";
 import { and, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { authRateLimit } from "@/db/auth-schema";
 import { issueEntitlements, paymentOrders, printDeliveries } from "@/db/schema";
-import { cashfreeRequest, paymentEnvironment } from "@/lib/cashfree";
+import { cashfreeRequest, cataloguePaymentEnvironment } from "@/lib/cashfree";
 import { getDatabase } from "@/lib/database";
 import type { DeliveryAddress } from "@/lib/subscription-rules";
 
@@ -55,8 +55,10 @@ export function startPrintOrder(plan: Product, contact: GuestContact, delivery: 
 }
 
 async function startGuestOrder(product: Product, input: GuestContact, delivery?: DeliveryAddress) {
+  const environment = cataloguePaymentEnvironment();
   const fields = [input.attemptId, product.id, input.email, input.phone];
   if (delivery) fields.push(JSON.stringify(delivery));
+  if (environment === "production") fields.push(environment);
   const key = signature(delivery ? "guest-print-plan-order" : "guest-issue-order", ...fields).digest("hex");
   const id = `${key.slice(0, 8)}-${key.slice(8, 12)}-4${key.slice(13, 16)}-8${key.slice(17, 20)}-${key.slice(20, 32)}`;
   const db = getDatabase();
@@ -64,7 +66,7 @@ async function startGuestOrder(product: Product, input: GuestContact, delivery?:
     const [created] = await tx.insert(paymentOrders).values({
       id, kind: delivery ? "print_plan" : "issue", issueId: delivery ? null : product.id, planId: delivery ? product.id : null,
       durationMonths: delivery ? 12 : null, title: product.title, amountPaisa: product.priceInPaisa, guestEmail: input.email,
-      environment: paymentEnvironment(),
+      environment,
     }).onConflictDoNothing().returning({ id: paymentOrders.id });
     if (created && delivery) await tx.insert(printDeliveries).values({ orderId: id, phone: input.phone, ...delivery });
   });
@@ -86,10 +88,10 @@ async function startGuestOrder(product: Product, input: GuestContact, delivery?:
         ...(delivery ? { customer_name: delivery.recipient } : {}) },
       order_meta: { return_url: `${input.origin}${redirectTo}`, notify_url: `${input.origin}/api/cashfree/webhook` },
     }),
-  });
+  }, environment);
   if (remote.order_status !== "ACTIVE") return { redirectTo };
   if (typeof remote.payment_session_id !== "string") throw new Error("Missing Cashfree session");
-  return { paymentSessionId: remote.payment_session_id, mode: paymentEnvironment() };
+  return { paymentSessionId: remote.payment_session_id, mode: environment };
 }
 
 export async function getGuestIssueReceipt(id: string, key: string) {

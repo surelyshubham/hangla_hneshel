@@ -2,14 +2,19 @@ import assert from "node:assert/strict";
 import { createHmac, randomUUID } from "node:crypto";
 import { test } from "node:test";
 
-test("guest issue checkout opens Cashfree and grants a paid issue only to its verified email", {
-  skip: process.env.PAYMENT_INTEGRATION_TEST !== "1",
-}, async () => {
+const integration = { skip: process.env.PAYMENT_INTEGRATION_TEST !== "1" };
+
+test("sandbox guest purchase grants a paid issue to its verified email", integration, () => verifyGuestPurchase("sandbox"));
+test("live guest purchase uses production Cashfree while sandbox stays configured", integration, () => verifyGuestPurchase("production"));
+
+async function verifyGuestPurchase(environment: "sandbox" | "production") {
   const origin = "http://127.0.0.1:3006";
   Object.assign(process.env, {
     BETTER_AUTH_URL: origin, BETTER_AUTH_SECRET: "test-only-secret-for-checkout-integration",
     ENABLE_CASHFREE_CHECKOUT: "true", ENABLE_GUEST_ISSUE_CHECKOUT: "true",
     CASHFREE_APP_ID: "test-id", CASHFREE_SECRET_KEY: "test-secret", CASHFREE_ENV: "sandbox",
+    CASHFREE_CATALOGUE_ENV: environment,
+    CASHFREE_CATALOGUE_APP_ID: "production-test-id", CASHFREE_CATALOGUE_SECRET_KEY: "production-test-secret",
     BREVO_API_KEY: "test-only", BREVO_SENDER_EMAIL: "sender@example.invalid", ISSUE_RECEIPT_EMAIL_SANDBOX: "true",
     POPUP_SANDBOX_TEST_EMAILS: "someone-else@example.invalid",
   });
@@ -29,18 +34,22 @@ test("guest issue checkout opens Cashfree and grants a paid issue only to its ve
     body: JSON.stringify({ kind: "issue", id: issueId, phone: "9876543210", email: user.email.toUpperCase(), attemptId, amount: 9 }),
   });
   const originalFetch = globalThis.fetch;
+  const expectedCashfreeOrigin = environment === "sandbox" ? "https://sandbox.cashfree.com" : "https://api.cashfree.com";
+  const expectedSecret = environment === "sandbox" ? "test-secret" : "production-test-secret";
   let externalId = "", returnUrl = "", receiptEmails = 0;
   globalThis.fetch = async (url, init) => {
     if (String(url) === "https://api.brevo.com/v3/smtp/email") {
       const email = JSON.parse(String(init?.body));
       assert.equal(email.to[0].email, user.email);
       assert.equal(email.headers.idempotencyKey, externalId.slice(3));
-      assert.match(email.textContent, /পরীক্ষামূলক ইনভয়েস/);
+      assert.match(email.textContent, environment === "sandbox" ? /পরীক্ষামূলক ইনভয়েস/ : /ম্যাগাজিন পেমেন্ট সফল হয়েছে/);
       assert.match(email.textContent, /\/register\?next=%2Faccount%2Flibrary/);
       assert.equal(email.attachment, undefined);
       receiptEmails++;
       return Response.json({ messageId: "test-receipt" });
     }
+    assert.equal(new URL(String(url)).origin, expectedCashfreeOrigin);
+    assert.equal(new Headers(init?.headers).get("x-client-secret"), expectedSecret);
     if (init?.method === "POST") {
       const order = JSON.parse(String(init.body));
       assert.equal(order.order_amount, 1);
@@ -48,7 +57,7 @@ test("guest issue checkout opens Cashfree and grants a paid issue only to its ve
       if (externalId) assert.equal(order.order_id, externalId);
       externalId = order.order_id;
       returnUrl = order.order_meta.return_url;
-      return Response.json({ order_status: "ACTIVE", payment_session_id: "sandbox-session" });
+      return Response.json({ order_status: "ACTIVE", payment_session_id: "test-session" });
     }
     return Response.json({ order_id: externalId, order_status: "PAID", order_amount: 1, order_currency: "INR" });
   };
@@ -60,7 +69,7 @@ test("guest issue checkout opens Cashfree and grants a paid issue only to its ve
     await db.insert(issuePdfs).values({ issueId, data: Buffer.from("test fixture") });
     const result = await checkout(request());
     assert.equal(result.status, 200);
-    assert.deepEqual(await result.json(), { paymentSessionId: "sandbox-session", mode: "sandbox" });
+    assert.deepEqual(await result.json(), { paymentSessionId: "test-session", mode: environment });
     assert.equal((await checkout(request())).status, 200);
     const id = externalId.slice(3);
     const receipt = new URL(returnUrl);
@@ -72,9 +81,12 @@ test("guest issue checkout opens Cashfree and grants a paid issue only to its ve
     assert.equal((await db.select().from(issueEntitlements).where(eq(issueEntitlements.issueId, issueId))).length, 0);
     const body = JSON.stringify({ type: "PAYMENT_SUCCESS_WEBHOOK", data: { order: { order_id: externalId } } });
     const timestamp = "1700000000";
-    const signature = createHmac("sha256", "test-secret").update(timestamp + body).digest("base64");
-    const callback = () => new Request(`${origin}/api/cashfree/webhook`, { method: "POST", body,
-      headers: { "x-webhook-timestamp": timestamp, "x-webhook-signature": signature } });
+    const callback = (secret = expectedSecret) => new Request(`${origin}/api/cashfree/webhook`, { method: "POST", body,
+      headers: { "x-webhook-timestamp": timestamp, "x-webhook-signature": createHmac("sha256", secret).update(timestamp + body).digest("base64") } });
+    if (environment === "production") {
+      assert.equal((await webhook(callback("test-secret"))).status, 409);
+      assert.equal((await getGuestIssueReceipt(id, key))?.status, "pending");
+    }
     assert.equal((await webhook(callback())).status, 200);
     assert.equal((await webhook(callback())).status, 200);
     assert.equal(receiptEmails, 1);
@@ -89,6 +101,7 @@ test("guest issue checkout opens Cashfree and grants a paid issue only to its ve
     assert.equal(orders.length, 1);
     assert.equal(orders[0].userId, user.id);
     assert.equal(orders[0].guestEmail, null);
+    assert.equal(orders[0].environment, environment);
   } finally {
     globalThis.fetch = originalFetch;
     await db.delete(issueEntitlements).where(eq(issueEntitlements.issueId, issueId));
@@ -97,4 +110,4 @@ test("guest issue checkout opens Cashfree and grants a paid issue only to its ve
     await db.delete(magazines).where(eq(magazines.id, magazineId));
     await db.delete(authUser).where(eq(authUser.id, user.id));
   }
-});
+}

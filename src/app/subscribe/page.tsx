@@ -4,7 +4,7 @@ import AdSlot from "@/app/components/ad-slot";
 import PublicHeader from "@/app/components/public-header";
 import SiteFooter from "@/app/components/site-footer";
 import { subscriptionPlans } from "@/db/schema";
-import { printCheckoutEnabled, productCheckoutConfigured } from "@/lib/cashfree";
+import { cataloguePaymentEnvironment, printCheckoutEnabled, productCheckoutConfigured } from "@/lib/cashfree";
 import { getDatabase } from "@/lib/database";
 import { subscriptionFormatLabel, validSubscriptionTerm } from "@/lib/subscription-rules";
 
@@ -24,7 +24,7 @@ export default async function SubscribePage() {
     <div className="page-intro">
       <h1 className="section-title">সাবস্ক্রিপশন</h1>
       <p>অনলাইনে পড়ুন অথবা ডাকযোগে ছাপা ম্যাগাজিন পান।</p>
-      {process.env.CASHFREE_ENV === "sandbox" && (onlineCheckout || printCheckout) && <p>এখন পরীক্ষামূলক পেমেন্ট চালু আছে।</p>}
+      {cataloguePaymentEnvironment() === "sandbox" && (onlineCheckout || printCheckout) && <p>এখন পরীক্ষামূলক পেমেন্ট চালু আছে।</p>}
     </div>
     <div className="cards">{plans.map(plan => {
       const print = plan.format === "print";

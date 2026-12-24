@@ -2,9 +2,9 @@
 
 ## Current deployment
 
-Last updated 12 December 2026.
+Last updated 24 December 2026.
 
-- Public site: [www.hanglamagazine.com](https://www.hanglamagazine.com) on the Vercel project `hangla_hneshel`. Customer registration is live at `/register`, and the **আমার অ্যাকাউন্ট** menu opens the reader account. Cashfree production checkout is off while the merchant account is under review.
+- [www.hanglamagazine.com](https://www.hanglamagazine.com) runs on the Vercel project `hangla_hneshel`. The magazine catalogue and subscription plans use Cashfree production. The ₹99 pop-up deposit uses Cashfree sandbox.
 - Payment testing: [hangla-cashfree-sandbox.vercel.app](https://hangla-cashfree-sandbox.vercel.app) on the separate Vercel project `hangla-cashfree-sandbox`. It uses Cashfree test keys and an isolated database on the Neon test branch.
 - GitHub: [surelyshubham/hangla_hneshel](https://github.com/surelyshubham/hangla_hneshel), branch `main`. Keep development on Vercel and Neon for now. The later VPS target is Hostinger.
 
@@ -121,11 +121,11 @@ The [separate Vercel sandbox](https://hangla-cashfree-sandbox.vercel.app) was us
 
 The main `hangla_hneshel` Vercel project serves [the custom domain](https://www.hanglamagazine.com) from GitHub `main`. The migration was applied to its own Neon database and retained the four existing bookings. The new approval queue is at `/admin/pop-ups`.
 
-The main project's Vercel Production environment uses `CASHFREE_ENV=sandbox`, `ENABLE_POPUP_APPROVAL=true`, `ENABLE_POPUP_DEPOSITS=true`, `ENABLE_CASHFREE_CHECKOUT=true`, `ENABLE_GUEST_ISSUE_CHECKOUT=true` and `ENABLE_CASHFREE_SUBSCRIPTIONS=true`. The Cashfree Test Environment keys are stored as Secret variables. `POPUP_SANDBOX_TEST_EMAILS` identifies accounts that can open sandbox deposits. Payment verification is required before a new booking enters the admin approval queue, a membership starts, a print order becomes fulfillable, or a locked issue opens.
+The main project uses `CASHFREE_CATALOGUE_ENV=production` with the write-only Vercel secrets `CASHFREE_CATALOGUE_APP_ID` and `CASHFREE_CATALOGUE_SECRET_KEY` for magazine issues and both subscription formats. `ENABLE_CASHFREE_CHECKOUT`, `ENABLE_GUEST_ISSUE_CHECKOUT`, and `ENABLE_CASHFREE_SUBSCRIPTIONS` enable their respective checkout flows. The booking approval and deposit flags use `CASHFREE_ENV=sandbox` with the existing Cashfree test secrets and `POPUP_SANDBOX_TEST_EMAILS`. The webhook matches the verified provider environment to the saved order and checks the Cashfree order before granting access or updating a booking.
 
-Apply `0013_guest_issue_checkout.sql` before deploying direct checkout. **এখনই কিনুন** opens the priced issue checkout with email and mobile fields for guests. **পেমেন্টে যান** opens hosted Cashfree sandbox checkout without a login or tester membership. After the signed webhook confirms payment, the signed receipt shows how to open the library. Signing in with the same verified email and visiting the library or payment history imports the paid issue and unlocks the full PDF. The first four pages stay public. Direct guest orders are enabled only in Cashfree sandbox.
+Apply `0013_guest_issue_checkout.sql` before deploying direct checkout. **এখনই কিনুন** opens the priced issue checkout with email and mobile fields for guests. **পেমেন্টে যান** opens hosted Cashfree checkout. Once the signed webhook confirms payment, the receipt explains how to open the library. Signing in with the same verified email and visiting the library or payment history imports the paid issue and unlocks the full PDF. The first four pages stay public.
 
-In `/admin/issues`, use **তথ্য ও মূল্য সম্পাদনা** for title, price, and preview, **PDF বদলান** for the reader file, and **প্রচ্ছদ বদলান** for the cover. The table shows the saved price and public visibility. A new issue can save details as a draft before a PDF is ready. To publish a priced issue, use the premium setting, select a published parent magazine, and leave pages beyond the free preview. The existing Xpectrum test PDF under `hulo` is the live sandbox issue at ₹1 with four preview pages. The duplicate remains a draft.
+In `/admin/issues`, use **তথ্য ও মূল্য সম্পাদনা** for title, price, and preview, **PDF বদলান** for the reader file, and **প্রচ্ছদ বদলান** for the cover. The table shows the saved price and public visibility. A new issue can save details as a draft before a PDF is ready. To publish a priced issue, use the premium setting, select a published parent magazine, and leave pages beyond the free preview. The publisher kept the existing Xpectrum test PDF under `hulo` on sale at ₹1 with four preview pages for the production launch.
 
 ### Online and print subscriptions
 

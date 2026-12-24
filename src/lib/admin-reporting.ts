@@ -2,7 +2,7 @@ import "server-only";
 import { and, eq, gt, gte, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { authUser } from "@/db/auth-schema";
 import { paymentOrders, popupRefunds, subscriptions, users } from "@/db/schema";
-import { paymentEnvironment } from "@/lib/cashfree";
+import { cataloguePaymentEnvironment } from "@/lib/cashfree";
 import { getDatabase } from "@/lib/database";
 
 const day = 86400 * 1000;
@@ -23,7 +23,7 @@ export function adminReportRange(params: { period?: string; from?: string; to?: 
   const from = custom ? customFrom : new Date(today.getTime() - (period === "today" ? 0 : period === "30" ? 29 : 6) * day);
   const to = custom ? customTo : today;
   const environment: "sandbox" | "production" | "unknown" = params.environment === "sandbox" || params.environment === "production" || params.environment === "unknown"
-    ? params.environment : paymentEnvironment() ?? "production";
+    ? params.environment : cataloguePaymentEnvironment() ?? "production";
   return { period: custom ? "custom" : period === "custom" ? "7" : period, from, to: new Date(to.getTime() + day),
     fromLabel: indiaDate.format(from), toLabel: indiaDate.format(to), environment };
 }

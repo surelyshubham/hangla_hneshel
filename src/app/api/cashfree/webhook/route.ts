@@ -1,5 +1,5 @@
 import { and,eq,gt,isNull,or,sql } from "drizzle-orm";
-import { cashfreeCredentialsConfigured,cashfreeRequest,paymentEnvironment } from "@/lib/cashfree";
+import { cashfreeCredentials,cashfreeRequest,cataloguePaymentEnvironment,paymentEnvironment } from "@/lib/cashfree";
 import { verifyCashfreeSignature } from "@/lib/cashfree-signature";
 import { matchesPaidOrder } from "@/lib/payment-rules";
 import { getDatabase } from "@/lib/database";
@@ -14,13 +14,22 @@ import { isPopupId } from "@/lib/popup-rules";
 import { dispatchIssuePaymentReceipt } from "@/lib/issue-payment-receipts";
 export const runtime="nodejs";
 export async function POST(request:Request){
-  if(!cashfreeCredentialsConfigured())return new Response(null,{status:503});
+  const environments = new Set([paymentEnvironment(), cataloguePaymentEnvironment()]);
+  const credentials = [...environments].flatMap(environment => {
+    const config = cashfreeCredentials(environment);
+    return environment && config ? [{ environment, secretKey: config.secretKey }] : [];
+  });
+  if (!credentials.length) return new Response(null, { status: 503 });
   if(Number(request.headers.get("content-length")??0)>65536)return new Response(null,{status:413});
   const body=await request.text();if(Buffer.byteLength(body)>65536)return new Response(null,{status:413});
-  if(!verifyCashfreeSignature(process.env.CASHFREE_SECRET_KEY!,request.headers.get("x-webhook-timestamp")??"",body,request.headers.get("x-webhook-signature")??""))return new Response(null,{status:401});
+  const timestamp = request.headers.get("x-webhook-timestamp") ?? "";
+  const signature = request.headers.get("x-webhook-signature") ?? "";
+  const verified = credentials.find(({ secretKey }) => verifyCashfreeSignature(secretKey, timestamp, body, signature));
+  if (!verified) return new Response(null, { status: 401 });
+  const { environment } = verified;
   let event:{type?:unknown;data?:{order?:{order_id?:unknown};refund?:{refund_id?:unknown}}};try{event=JSON.parse(body);}catch{return new Response(null,{status:400});}
   if(!event||typeof event!=="object")return new Response(null,{status:400});
-  if (event.type === "REFUND_STATUS_WEBHOOK" && process.env.CASHFREE_ENV === "sandbox") {
+  if (event.type === "REFUND_STATUS_WEBHOOK" && environment === "sandbox" && paymentEnvironment() === "sandbox") {
     const refundId = event.data?.refund?.refund_id;
     if (typeof refundId !== "string" || !refundId.startsWith("r_") || !isPopupId(refundId.slice(2))) return new Response(null, { status: 200 });
     try {
@@ -36,12 +45,12 @@ export async function POST(request:Request){
   const externalId=event.data?.order?.order_id;if(typeof externalId!=="string"||!/^hh_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(externalId))return new Response(null,{status:400});
   try{
     const id=externalId.slice(3),db=getDatabase(),[local]=await db.select().from(paymentOrders).where(eq(paymentOrders.id,id)).limit(1);if(!local)return new Response(null,{status:404});
-    if (local.environment && local.environment !== paymentEnvironment()) return new Response(null, { status: 409 });
-    const remote=await cashfreeRequest(`/orders/${externalId}`);if(!matchesPaidOrder({id:externalId,amountPaisa:local.amountPaisa},remote))return new Response(null,{status:409});
+    if ((local.environment ?? paymentEnvironment()) !== environment) return new Response(null, { status: 409 });
+    const remote=await cashfreeRequest(`/orders/${externalId}`, {}, environment);if(!matchesPaidOrder({id:externalId,amountPaisa:local.amountPaisa},remote))return new Response(null,{status:409});
     if (local.kind === "popup") {
       const bookingId = await settlePopupOrder(local.id, "paid");
       if (!bookingId) return new Response(null, { status: 409 });
-      if (process.env.CASHFREE_ENV === "sandbox") after(() => processPopupNotifications(bookingId));
+      if (environment === "sandbox") after(() => processPopupNotifications(bookingId));
       return new Response(null, { status: 200 });
     }
     await db.transaction(async tx => {
@@ -73,7 +82,7 @@ export async function POST(request:Request){
         recipient = account?.email ?? null;
       }
       if (recipient) await tx.insert(issuePaymentReceipts).values({
-        orderId: id, recipient, guest: !order.userId, sandbox: process.env.CASHFREE_ENV === "sandbox",
+        orderId: id, recipient, guest: !order.userId, sandbox: environment === "sandbox",
       }).onConflictDoNothing();
       await tx.update(paymentOrders).set({ status: "paid", paidAt }).where(eq(paymentOrders.id, id));
     });
