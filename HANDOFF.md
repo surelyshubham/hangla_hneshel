@@ -4,7 +4,7 @@
 
 Last updated 24 December 2026.
 
-- [www.hanglamagazine.com](https://www.hanglamagazine.com) runs on the Vercel project `hangla_hneshel`. The catalogue and subscription plans use Cashfree production. The main project's `CASHFREE_POPUP_ENV` controls the ₹99 booking deposit.
+- [www.hanglamagazine.com](https://www.hanglamagazine.com) runs on the Vercel project `hangla_hneshel`. Magazine issues, subscriptions, and the ₹99 pop-up deposit use Cashfree production.
 - Payment testing: [hangla-cashfree-sandbox.vercel.app](https://hangla-cashfree-sandbox.vercel.app) on the separate Vercel project `hangla-cashfree-sandbox`. It uses Cashfree test keys and an isolated database on the Neon test branch.
 - GitHub: [surelyshubham/hangla_hneshel](https://github.com/surelyshubham/hangla_hneshel), branch `main`. Keep development on Vercel and Neon for now. The later VPS target is Hostinger.
 
@@ -121,7 +121,13 @@ The [separate Vercel sandbox](https://hangla-cashfree-sandbox.vercel.app) was us
 
 The main `hangla_hneshel` Vercel project serves [the custom domain](https://www.hanglamagazine.com) from GitHub `main`. The migration was applied to its own Neon database and retained the four existing bookings. The new approval queue is at `/admin/pop-ups`.
 
-The main project uses `CASHFREE_CATALOGUE_ENV=production` with the write-only Vercel secrets `CASHFREE_CATALOGUE_APP_ID` and `CASHFREE_CATALOGUE_SECRET_KEY` for magazine issues and both subscription formats. `ENABLE_CASHFREE_CHECKOUT`, `ENABLE_GUEST_ISSUE_CHECKOUT`, and `ENABLE_CASHFREE_SUBSCRIPTIONS` enable their respective checkout flows. Set `CASHFREE_POPUP_ENV=production` on the main project to start new booking deposits through the same live Cashfree Payment Gateway account. The original `CASHFREE_ENV=sandbox` and test secrets still service existing sandbox orders and the sandbox tester list. The webhook matches each signed provider event to the environment recorded on the order.
+The main project uses `CASHFREE_CATALOGUE_ENV=production` with the write-only Vercel secrets `CASHFREE_CATALOGUE_APP_ID` and `CASHFREE_CATALOGUE_SECRET_KEY` for magazine issues and both subscription formats. `ENABLE_CASHFREE_CHECKOUT`, `ENABLE_GUEST_ISSUE_CHECKOUT`, and `ENABLE_CASHFREE_SUBSCRIPTIONS` enable their respective checkout flows. The main project also uses `CASHFREE_POPUP_ENV=production` for new deposits through the same live Cashfree Payment Gateway account. `CASHFREE_ENV=sandbox` and the test secrets service existing sandbox orders. The webhook matches each signed provider event to the environment recorded on the order.
+
+### Live booking payment verification on 24 December 2026
+
+- Cashfree confirmed the refund-only webhook on `https://www.hanglamagazine.com/api/cashfree/webhook` with API version `2025-01-01`. Orders continue to pass that URL to Cashfree for payment-success callbacks.
+- Playwright opened live hosted checkout for a ₹99 test deposit. Cashfree recorded zero payment attempts, and the booking stayed in **অগ্রিম পেমেন্ট অপেক্ষমাণ**. Sandbox tests covered approval, both refund paths, same-day changes, and last-seat contention. Brevo accepted a sandbox alert from the main deployment. All 31 automated tests passed.
+- The published internal test slot is **হ্যাংলা পপ-আপ — অভ্যন্তরীণ বুকিং পরীক্ষা**, on 26 December 2026 from 6:30 to 7:30 p.m. IST at Hangla Demo Kitchen. It has one seat at ₹499 with a live ₹99 deposit. To replay, book from a verified reader account and approve from the admin booking queue after payment verification. [Customer booking](https://www.hanglamagazine.com/account/pop-ups/49f09420-7854-4d2b-886f-f4853327fb8b) · [Admin booking queue](https://www.hanglamagazine.com/admin/pop-ups)
 
 Apply `0013_guest_issue_checkout.sql` before deploying direct checkout. **এখনই কিনুন** opens the priced issue checkout with email and mobile fields for guests. **পেমেন্টে যান** opens hosted Cashfree checkout. Once the signed webhook confirms payment, the receipt explains how to open the library. Signing in with the same verified email and visiting the library or payment history imports the paid issue and unlocks the full PDF. The first four pages stay public.
 
@@ -152,7 +158,7 @@ Use the existing main Brevo sender and API key with `BOOKING_ALERT_ADMIN_EMAIL`.
 - Apply `0014_issue_payment_receipts.sql` before deploying the receipt flow. A verified single-issue payment queues one Brevo email with the order number, issue, amount, paid date and links to sign in or register with the payment email. The email carries the invoice details in its body. The magazine stays in the reader, behind the verified account and the same four-page preview limit.
 - Cashfree sandbox payments get a labeled test invoice. The main site uses the configured Brevo sender for these purchase emails. Set `ISSUE_RECEIPT_EMAIL_SANDBOX=true` for an isolated validation run that should stop at Brevo. The payment list shows whether Brevo accepted the receipt or it is awaiting delivery, and administrators can retry a pending receipt. A production GST invoice requires the merchant's verified billing and tax details.
 
-In the first custom-domain test on 13 December 2026, Playwright completed a ₹99 Cashfree test payment for one seat in the demo pop-up. The Cashfree callback recorded the payment and showed **অনুমোদনের অপেক্ষায়** in My Bookings. Brevo accepted the admin alert in sandbox mode. The test then cancelled the reservation, released the demo seat and queued a ₹99 sandbox refund. The QA login was disabled and the checkout tester setting was restored to the administrator. The later release enabled individual-issue checkout for approved sandbox testers. Subscription checkout remains disabled.
+In the first custom-domain test on 13 December 2026, Playwright completed a ₹99 Cashfree test payment for one seat in the demo pop-up. The Cashfree callback recorded the payment and showed **অনুমোদনের অপেক্ষায়** in My Bookings. Brevo accepted the admin alert in sandbox mode. The test then cancelled the reservation, released the demo seat and queued a ₹99 sandbox refund. The QA login was disabled and the checkout tester setting was restored to the administrator.
 
 ### Booking behavior
 
