@@ -8,9 +8,9 @@ import { createBlogPost } from "../actions";
 import type { FormState } from "../actions";
 import { uploadContentImage } from "./image-actions";
 import { LoadingIndicator, PendingLabel } from "@/app/components/loading-indicator";
+import { groupCategories, type Category } from "@/lib/categories";
 
 type Post = { id: string; title: string; excerpt: string; body: string; bodyFormat: string; slug: string; categoryId: string | null; status: string };
-type Category = { id: string; name: string };
 export default function BlogEditor({ post, categories, canPublish }: { post?: Post; categories: Category[]; canPublish: boolean }) {
   const [state, action, pending] = useActionState(createBlogPost, { message: "" } as FormState);
   const router = useRouter();
@@ -35,7 +35,17 @@ export default function BlogEditor({ post, categories, canPublish }: { post?: Po
     <label>সারাংশ<textarea name="excerpt" required maxLength={500} rows={2} defaultValue={post?.excerpt} /></label>
     <label>URL স্লাগ (প্রকাশের জন্য আবশ্যক)<input name="slug" defaultValue={post?.slug.startsWith("draft-") ? "" : post?.slug} maxLength={200} pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="bengali-food-story" autoCapitalize="none" spellCheck={false} aria-describedby="slug-help" /></label>
     <small id="slug-help">ইংরেজি ছোট হাতের অক্ষর, সংখ্যা ও হাইফেন ব্যবহার করুন। /stories/ এর পরে এটি দেখা যাবে।</small>
-    <label>বিভাগ<select name="categoryId" defaultValue={post?.categoryId ?? ""}><option value="">বিভাগ নির্বাচন করুন</option>{categories.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+    <label>বিভাগ বা উপবিভাগ
+      <select name="categoryId" defaultValue={post?.categoryId ?? ""}>
+        <option value="">বিভাগ নির্বাচন করুন</option>
+        {groupCategories(categories).map(({ category, children }) => children.length ? (
+          <optgroup key={category.id} label={category.name}>
+            <option value={category.id}>{category.name} (মূল বিভাগ)</option>
+            {children.map(child => <option key={child.id} value={child.id}>{child.name}</option>)}
+          </optgroup>
+        ) : <option key={category.id} value={category.id}>{category.name}</option>)}
+      </select>
+    </label>
     <span>সম্পূর্ণ লেখা</span><div className="rich-editor"><div className="rich-toolbar" aria-label="লেখার সাজসজ্জা">
       <button type="button" onClick={()=>editor?.chain().focus().toggleBold().run()} aria-label="বোল্ড">B</button><button type="button" onClick={()=>editor?.chain().focus().toggleItalic().run()} aria-label="ইটালিক"><i>I</i></button><button type="button" onClick={()=>editor?.chain().focus().toggleHeading({level:2}).run()}>শিরোনাম</button><button type="button" onClick={()=>editor?.chain().focus().toggleBulletList().run()}>তালিকা</button><button type="button" onClick={()=>editor?.chain().focus().toggleOrderedList().run()}>ক্রমিক তালিকা</button><button type="button" onClick={()=>{ const url=window.prompt("লিংক দিন (https://)"); if(url && /^https?:\/\//i.test(url)) editor?.chain().focus().setLink({href:url}).run(); }}>লিংক</button>
     </div><EditorContent editor={editor} /></div>

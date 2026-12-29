@@ -1,5 +1,5 @@
 "use server";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { categories, menuItems } from "@/db/schema";
 import { getDatabase } from "@/lib/database";
@@ -9,16 +9,63 @@ export type State = { message: string; success?: boolean };
 const uuid = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 const field = (d: FormData, k: string) => String(d.get(k) ?? "").trim();
 const refresh = () => { revalidatePath("/"); revalidatePath("/stories"); revalidatePath("/admin/categories"); revalidatePath("/admin/menus"); };
+const categoryWriteLock = sql`select pg_advisory_xact_lock(hashtext('hangla:category-hierarchy'))`;
+
 export async function saveCategory(_s: State, data: FormData): Promise<State> {
   await requireRole(["administrator"]);
   const id = field(data,"id"), name = field(data,"name"), slug = field(data,"slug");
-  if (!name || name.length > 120 || !validSlug(slug) || (id && !uuid(id))) return { message:"বিভাগের নাম ও সঠিক ইংরেজি URL লিখুন।" };
-  try { const db=getDatabase(); if(id) await db.update(categories).set({name,slug}).where(eq(categories.id,id)); else await db.insert(categories).values({name,slug}); refresh(); return {message:"বিভাগ সংরক্ষিত হয়েছে।",success:true}; }
-  catch { return {message:"সংরক্ষণ করা যায়নি। URL অন্য বিভাগে ব্যবহৃত হতে পারে।"}; }
+  const parentId = field(data, "parentId") || null;
+  if (!name || name.length > 120 || !validSlug(slug) || (id && !uuid(id))) {
+    return { message: "বিভাগের নাম ও সঠিক ইংরেজি URL লিখুন।" };
+  }
+  if (parentId && (!uuid(parentId) || parentId === id)) return { message: "একটি মূল বিভাগ বেছে নিন।" };
+  try {
+    const message = await getDatabase().transaction(async tx => {
+      await tx.execute(categoryWriteLock);
+      if (parentId) {
+        const [parent] = await tx.select({ parentId: categories.parentId }).from(categories).where(eq(categories.id, parentId));
+        if (!parent || parent.parentId) return "উপবিভাগের জন্য একটি মূল বিভাগ বেছে নিন।";
+        if (id) {
+          const [child] = await tx.select({ id: categories.id }).from(categories).where(eq(categories.parentId, id)).limit(1);
+          if (child) return "এই বিভাগে উপবিভাগ আছে। আগে সেগুলো সরান।";
+        }
+      }
+      if (id) {
+        const [saved] = await tx.update(categories).set({ name, slug, parentId }).where(eq(categories.id, id)).returning({ id: categories.id });
+        if (!saved) return "বিভাগ পাওয়া যায়নি।";
+      } else {
+        await tx.insert(categories).values({ name, slug, parentId });
+      }
+      return null;
+    });
+    if (message) return { message };
+    refresh();
+    revalidatePath("/admin/blog");
+    return { message: "বিভাগ সংরক্ষিত হয়েছে।", success: true };
+  } catch {
+    return { message: "সংরক্ষণ করা যায়নি। URL অন্য বিভাগে ব্যবহৃত হতে পারে।" };
+  }
 }
+
 export async function deleteCategory(_s: State, data: FormData): Promise<State> {
-  await requireRole(["administrator"]); const id=field(data,"id"); if(!uuid(id)) return {message:"বিভাগ পাওয়া যায়নি।"};
-  try { await getDatabase().delete(categories).where(eq(categories.id,id)); refresh(); return {message:"বিভাগ মুছে ফেলা হয়েছে।",success:true}; } catch {return {message:"বিভাগ মুছে ফেলা যায়নি।"};}
+  await requireRole(["administrator"]);
+  const id = field(data, "id");
+  if (!uuid(id)) return { message: "বিভাগ পাওয়া যায়নি।" };
+  try {
+    const message = await getDatabase().transaction(async tx => {
+      await tx.execute(categoryWriteLock);
+      const [child] = await tx.select({ id: categories.id }).from(categories).where(eq(categories.parentId, id)).limit(1);
+      if (child) return "মূল বিভাগ মুছতে আগে উপবিভাগগুলো সরান।";
+      await tx.delete(categories).where(eq(categories.id, id));
+      return null;
+    });
+    if (message) return { message };
+    refresh();
+    revalidatePath("/admin/blog");
+    return { message: "বিভাগ মুছে ফেলা হয়েছে।", success: true };
+  } catch {
+    return { message: "বিভাগ মুছে ফেলা যায়নি।" };
+  }
 }
 export async function saveMenu(_s: State, data: FormData): Promise<State> {
   await requireRole(["administrator"]);
