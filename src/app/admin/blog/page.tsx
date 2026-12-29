@@ -1,5 +1,5 @@
 import Link from "@/app/components/pending-link";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import { blogPosts, categories } from "@/db/schema";
 import { getDatabase } from "@/lib/database";
 import { requireRole } from "@/lib/authorization";
@@ -17,7 +17,7 @@ export default async function BlogAdmin({ searchParams }: { searchParams: Promis
     typeof edit === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(edit)
       ? db.select().from(blogPosts).where(and(
         eq(blogPosts.id, edit),
-        canPublish ? undefined : and(eq(blogPosts.authorId, user.id), eq(blogPosts.status, "draft")),
+        canPublish ? undefined : and(eq(blogPosts.authorId, user.id), eq(blogPosts.status, "draft"), isNull(blogPosts.scheduledPublishAt)),
       )).limit(1)
       : [],
   ]);

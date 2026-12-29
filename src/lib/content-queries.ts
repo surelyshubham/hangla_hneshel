@@ -1,9 +1,15 @@
 import "server-only";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, gte, lt } from "drizzle-orm";
 import { blogPosts, categories } from "@/db/schema";
 import { getDatabase } from "@/lib/database";
 
-export function publishedStories() { return getDatabase().select().from(blogPosts).where(eq(blogPosts.status, "published")).orderBy(desc(blogPosts.publishedAt)); }
+export function publishedStories(range?: { start: Date; end: Date }) {
+  return getDatabase().select().from(blogPosts).where(and(
+    eq(blogPosts.status, "published"),
+    range ? gte(blogPosts.publishedAt, range.start) : undefined,
+    range ? lt(blogPosts.publishedAt, range.end) : undefined,
+  )).orderBy(desc(blogPosts.publishedAt));
+}
 export async function publishedStory(slug: string) {
   const [story] = await getDatabase().select({
     post: blogPosts,

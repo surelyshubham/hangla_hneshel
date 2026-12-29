@@ -9,8 +9,11 @@ import { blogPosts, issues, magazines } from "@/db/schema";
 import { requireRole } from "@/lib/authorization";
 import { and, eq } from "drizzle-orm";
 import { cleanRichText, validSlug } from "@/lib/content-rules";
-import { isEditorialDate } from "@/lib/editorial-dates";
+import { isEditorialDate, parseEditorialTime } from "@/lib/editorial-dates";
 import { dispatchIssueReleases, queueIssueRelease } from "@/lib/issue-notices";
+import { postPublicationLock } from "@/lib/post-publication-lock";
+import { publishPostAt } from "@/workflows/publish-post";
+import { start } from "workflow/api";
 
 export type FormState = { message: string; success?: boolean; id?: string };
 function textField(data: FormData, name: string, max: number) {
@@ -81,37 +84,52 @@ export async function createBlogPost(_state: FormState, data: FormData): Promise
   const id = textField(data, "id", 36);
   const categoryId = textField(data, "categoryId", 36) || null;
   const plannedPublishOn = String(data.get("plannedPublishOn") ?? "").trim() || null;
+  const scheduling = data.get("status") === "scheduled";
+  const scheduledPublishAt = scheduling ? parseEditorialTime(String(data.get("scheduledPublishAt") ?? "")) : null;
   const status = statusField(data);
-  if (status === "published" && author.role !== "administrator") return { message: "শুধুমাত্র প্রশাসক লেখা প্রকাশ করতে পারবেন।" };
+  if ((status === "published" || scheduling) && author.role !== "administrator") return { message: "শুধুমাত্র প্রশাসক লেখা প্রকাশ বা সময় নির্ধারণ করতে পারবেন।" };
   if (!title || !excerpt || !body.replace(/<[^>]*>/g, '').trim()) return { message: "শিরোনাম, সারাংশ ও লেখাটি পূরণ করুন।" };
-  if ((status === "published" || providedSlug) && !validSlug(providedSlug)) return { message: "প্রকাশ করতে ইংরেজি ছোট হাতের অক্ষর, সংখ্যা ও হাইফেন দিয়ে সঠিক URL লিখুন।" };
+  if ((status === "published" || scheduling || providedSlug) && !validSlug(providedSlug)) return { message: "প্রকাশ করতে ইংরেজি ছোট হাতের অক্ষর, সংখ্যা ও হাইফেন দিয়ে সঠিক URL লিখুন।" };
+  if (scheduling && (!scheduledPublishAt || scheduledPublishAt.getTime() <= Date.now())) return { message: "প্রকাশের জন্য ভবিষ্যতের একটি তারিখ ও সময় বেছে নিন।" };
   if (id && !/^[0-9a-f-]{36}$/i.test(id)) return { message: "লেখাটি পাওয়া যায়নি।" };
   if (categoryId && !/^[0-9a-f-]{36}$/i.test(categoryId)) return { message: "সঠিক বিভাগ নির্বাচন করুন।" };
   if (plannedPublishOn && !isEditorialDate(plannedPublishOn)) return { message: "সঠিক পরিকল্পিত প্রকাশের তারিখ দিন।" };
+  const postId = id || randomUUID();
   try {
-    const db = getDatabase();
-    let savedId = id;
-    if (id) {
-      const [existing] = await db.select().from(blogPosts).where(eq(blogPosts.id, id)).limit(1);
-      if (!existing || (author.role !== "administrator" && (existing.authorId !== author.id || existing.status !== "draft"))) return { message: "এই লেখাটি সম্পাদনার অনুমতি নেই।" };
-      const [updated] = await db.update(blogPosts).set({
-        title, excerpt, body, bodyFormat: "html", categoryId, status, slug: providedSlug || existing.slug,
-        plannedPublishOn: data.has("plannedPublishOn") ? plannedPublishOn : existing.plannedPublishOn,
-        publishedAt: status === "published" ? existing.publishedAt ?? new Date() : null, updatedAt: new Date(),
-      }).where(and(
-        eq(blogPosts.id, id),
-        author.role === "editor" ? and(eq(blogPosts.authorId, author.id), eq(blogPosts.status, "draft")) : undefined,
-      )).returning({ id: blogPosts.id });
-      if (!updated) return { message: "এই লেখাটি সম্পাদনার অনুমতি নেই।" };
-    } else {
-      const [created] = await db.insert(blogPosts).values({ authorId: author.id, title, excerpt, body, bodyFormat: "html",
-        categoryId, status, plannedPublishOn, slug: providedSlug || `draft-${randomUUID()}`,
-        publishedAt: status === "published" ? new Date() : null,
-      }).returning({ id: blogPosts.id });
-      savedId = created.id;
-    }
+    const saved = await getDatabase().transaction(async tx => {
+      await tx.execute(postPublicationLock(postId));
+      const [existing] = id ? await tx.select().from(blogPosts).where(eq(blogPosts.id, postId)).for("update") : [];
+      if (id && (!existing || (author.role === "editor" &&
+        (existing.authorId !== author.id || existing.status !== "draft" || existing.scheduledPublishAt)))) return false;
+
+      const values = {
+        title, excerpt, body, bodyFormat: "html", categoryId, status, scheduledPublishAt,
+        slug: providedSlug || existing?.slug || `draft-${postId}`,
+        plannedPublishOn: data.has("plannedPublishOn") ? plannedPublishOn : existing?.plannedPublishOn ?? null,
+        publishedAt: status === "published" ? existing?.publishedAt ?? new Date() : null,
+        updatedAt: new Date(),
+      };
+      if (existing) await tx.update(blogPosts).set(values).where(eq(blogPosts.id, postId));
+      else await tx.insert(blogPosts).values({ ...values, id: postId, authorId: author.id });
+      if (scheduledPublishAt && existing?.scheduledPublishAt?.getTime() !== scheduledPublishAt.getTime()) {
+        await start(publishPostAt, [postId, scheduledPublishAt.toISOString()]);
+      }
+      return true;
+    });
+    if (!saved) return { message: "এই লেখাটি সম্পাদনার অনুমতি নেই।" };
     revalidatePath("/"); revalidatePath("/stories"); revalidatePath("/admin/blog");
     revalidatePath("/admin"); revalidatePath("/admin/content"); revalidatePath("/admin/homepage");
-    return { message: status === "published" ? "লেখাটি প্রকাশিত হয়েছে।" : "লেখার খসড়া সংরক্ষিত হয়েছে।", success: true, id: savedId };
-  } catch { return { message: "সংরক্ষণ করা যায়নি। URL আগে ব্যবহার হয়েছে কি না ও বিভাগ যাচাই করুন।" }; }
+    return {
+      message: scheduling ? "প্রকাশের সময় নির্ধারিত হয়েছে।" : status === "published" ? "লেখাটি প্রকাশিত হয়েছে।" : "লেখার খসড়া সংরক্ষিত হয়েছে।",
+      success: true,
+      id: postId,
+    };
+  } catch (error) {
+    if (scheduling) console.error("Could not schedule a blog post", { postId, error: error instanceof Error ? error.name : "unknown" });
+    return {
+      message: scheduling
+        ? "প্রকাশের সময় নির্ধারণ করা যায়নি। URL ও বিভাগ যাচাই করে আবার চেষ্টা করুন।"
+        : "সংরক্ষণ করা যায়নি। URL আগে ব্যবহার হয়েছে কি না ও বিভাগ যাচাই করুন।",
+    };
+  }
 }

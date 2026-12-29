@@ -3,14 +3,16 @@ import { asc } from "drizzle-orm";
 import { categories } from "@/db/schema";
 import { groupCategories } from "@/lib/categories";
 import { getDatabase } from "@/lib/database";
+import { editorialDateRange } from "@/lib/editorial-dates";
 import { publishedStories } from "@/lib/content-queries";
 import AdSlot from "@/app/components/ad-slot";
 import PublicHeader from "@/app/components/public-header";
 import SiteFooter from "@/app/components/site-footer";
 export const dynamic = "force-dynamic";
-export default async function StoriesPage({ searchParams }: { searchParams: Promise<{ category?: string }> }) {
-  const { category } = await searchParams;
-  const [stories, categoryList] = await Promise.all([publishedStories(), getDatabase().select().from(categories).orderBy(asc(categories.name))]);
+export default async function StoriesPage({ searchParams }: { searchParams: Promise<{ category?: string; date?: string; month?: string }> }) {
+  const { category, date, month } = await searchParams;
+  const range = editorialDateRange(date, month);
+  const [stories, categoryList] = await Promise.all([publishedStories(range), getDatabase().select().from(categories).orderBy(asc(categories.name))]);
   const groups = groupCategories(categoryList);
   const selected = categoryList.find(item => item.slug === category);
   const selectedParent = groups.find(group => group.category.id === (selected?.parentId ?? selected?.id));
@@ -19,6 +21,13 @@ export default async function StoriesPage({ searchParams }: { searchParams: Prom
     const item = story.categoryId ? categoryById.get(story.categoryId) : undefined;
     return selected && item && (item.id === selected.id || item.parentId === selected.id);
   }) : stories;
+  function storiesHref(slug?: string, keepDates = true) {
+    const params = new URLSearchParams();
+    if (slug) params.set("category", slug);
+    if (keepDates && range?.date) params.set("date", range.date);
+    if (keepDates && range?.month) params.set("month", range.month);
+    return params.size ? `/stories?${params}` : "/stories";
+  }
   return (
     <>
       <PublicHeader />
@@ -28,19 +37,26 @@ export default async function StoriesPage({ searchParams }: { searchParams: Prom
           <h1 className="section-title">গল্প, স্বাদ আর স্মৃতি</h1>
           <p>বাংলার রান্না, তার মানুষ আর তাদের গল্প নিয়ে আমাদের লেখালেখি।</p>
         </div>
+        <form action="/stories" className="report-filters" aria-label="প্রকাশের তারিখ অনুযায়ী লেখা">
+          {selected && <input type="hidden" name="category" value={selected.slug} />}
+          <label>প্রকাশের তারিখ<input name="date" type="date" defaultValue={range?.date} /></label>
+          <label>প্রকাশের মাস<input name="month" type="month" placeholder="YYYY-MM" defaultValue={range?.month} /></label>
+          <button className="btn light">দেখুন</button>
+          {range && <Link href={storiesHref(selected?.slug, false)} className="btn light">তারিখ সরান</Link>}
+        </form>
         <nav aria-label="লেখার বিভাগ" className="category-links">
-          <Link href="/stories" aria-current={category ? undefined : "page"}>সব লেখা</Link>
+          <Link href={storiesHref()} aria-current={category ? undefined : "page"}>সব লেখা</Link>
           {groups.map(({ category: root }) => (
-            <Link key={root.id} href={`/stories?category=${root.slug}`}
+            <Link key={root.id} href={storiesHref(root.slug)}
               aria-current={selectedParent?.category.id === root.id ? "page" : undefined}>{root.name}</Link>
           ))}
         </nav>
         {selectedParent && selectedParent.children.length > 0 && (
           <nav aria-label={`${selectedParent.category.name} উপবিভাগ`} className="category-links">
-            <Link href={`/stories?category=${selectedParent.category.slug}`}
+            <Link href={storiesHref(selectedParent.category.slug)}
               aria-current={selected?.id === selectedParent.category.id ? "page" : undefined}>সব লেখা</Link>
             {selectedParent.children.map(child => (
-              <Link key={child.id} href={`/stories?category=${child.slug}`}
+              <Link key={child.id} href={storiesHref(child.slug)}
                 aria-current={selected?.id === child.id ? "page" : undefined}>{child.name}</Link>
             ))}
           </nav>
@@ -61,7 +77,11 @@ export default async function StoriesPage({ searchParams }: { searchParams: Prom
             })}
           </div>
         ) : (
-          <div className="empty-state"><h2>নতুন গল্প শীঘ্রই আসছে</h2><p>প্রকাশিত লেখাগুলো এখানে দেখা যাবে।</p></div>
+          <div className="empty-state">
+            {range || category
+              ? <h2>এই বাছাইয়ে কোনো লেখা পাওয়া যায়নি।</h2>
+              : <><h2>নতুন গল্প শীঘ্রই আসছে</h2><p>প্রকাশিত লেখাগুলো এখানে দেখা যাবে।</p></>}
+          </div>
         )}
         <AdSlot className="ad-spaced" />
       </main>

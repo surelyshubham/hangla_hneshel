@@ -1,0 +1,2 @@
+ALTER TABLE "blog_posts" ADD COLUMN "scheduled_publish_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "blog_posts" ADD CONSTRAINT "blog_posts_schedule_requires_draft" CHECK ("blog_posts"."scheduled_publish_at" IS NULL OR "blog_posts"."status" = 'draft');

@@ -9,14 +9,17 @@ import type { FormState } from "../actions";
 import { uploadContentImage } from "./image-actions";
 import { LoadingIndicator, PendingLabel } from "@/app/components/loading-indicator";
 import { groupCategories, type Category } from "@/lib/categories";
+import { editorialTimeInput } from "@/lib/editorial-dates";
 
-type Post = { id: string; title: string; excerpt: string; body: string; bodyFormat: string; slug: string; categoryId: string | null; plannedPublishOn: string | null; status: string };
+type Post = { id: string; title: string; excerpt: string; body: string; bodyFormat: string; slug: string; categoryId: string | null; plannedPublishOn: string | null; scheduledPublishAt: Date | null; status: string };
 export default function BlogEditor({ post, categories, canPublish }: { post?: Post; categories: Category[]; canPublish: boolean }) {
   const [state, action, pending] = useActionState(createBlogPost, { message: "" } as FormState);
   const router = useRouter();
   useEffect(()=>{ if(state.success && state.id && !post) router.replace(`/admin/blog?edit=${state.id}`); },[state,post,router]);
   const [imageMessage, setImageMessage] = useState("");
   const [imageUploading, setImageUploading] = useState(false);
+  const [status, setStatus] = useState(post?.scheduledPublishAt ? "scheduled" : post?.status === "published" ? "published" : "draft");
+  const scheduling = status === "scheduled";
   const initial = post?.bodyFormat === "html" ? post.body : post?.body ? `<p>${post.body.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, "<br>")}</p>` : "";
   const [body, setBody] = useState(initial);
   const editor = useEditor({ extensions: [StarterKit, Image], content: initial, immediatelyRender: false, onUpdate: ({ editor }) => setBody(editor.getHTML()), editorProps: { attributes: { class: "rich-area", role: "textbox", "aria-label": "সম্পূর্ণ লেখা", "aria-multiline": "true" } } });
@@ -46,14 +49,30 @@ export default function BlogEditor({ post, categories, canPublish }: { post?: Po
         ) : <option key={category.id} value={category.id}>{category.name}</option>)}
       </select>
     </label>
-    <label>পরিকল্পিত প্রকাশের তারিখ<input type="date" name="plannedPublishOn" defaultValue={post?.plannedPublishOn ?? ""} /></label>
-    <small>পরিকল্পিত তারিখটি লেখার তালিকায় দেখা যাবে। লেখা প্রকাশ করতে অবস্থা থেকে প্রকাশ করুন বেছে নিন।</small>
     <span>সম্পূর্ণ লেখা</span><div className="rich-editor"><div className="rich-toolbar" aria-label="লেখার সাজসজ্জা">
       <button type="button" onClick={()=>editor?.chain().focus().toggleBold().run()} aria-label="বোল্ড">B</button><button type="button" onClick={()=>editor?.chain().focus().toggleItalic().run()} aria-label="ইটালিক"><i>I</i></button><button type="button" onClick={()=>editor?.chain().focus().toggleHeading({level:2}).run()}>শিরোনাম</button><button type="button" onClick={()=>editor?.chain().focus().toggleBulletList().run()}>তালিকা</button><button type="button" onClick={()=>editor?.chain().focus().toggleOrderedList().run()}>ক্রমিক তালিকা</button><button type="button" onClick={()=>{ const url=window.prompt("লিংক দিন (https://)"); if(url && /^https?:\/\//i.test(url)) editor?.chain().focus().setLink({href:url}).run(); }}>লিংক</button>
     </div><EditorContent editor={editor} /></div>
     <input type="hidden" name="body" value={body} />
     <label>ছবি যোগ করুন (JPEG, PNG, WebP; সর্বোচ্চ ৭০০ KB)<input type="file" accept="image/jpeg,image/png,image/webp" disabled={imageUploading} onChange={e=>{void addImage(e.target.files?.[0]); e.target.value="";}} /></label>{imageUploading && <LoadingIndicator compact label="ছবি আপলোড হচ্ছে…" />}<small role="status">{imageMessage}</small>
-    <label>অবস্থা<select name="status" defaultValue={post?.status === "published" ? "published" : "draft"}><option value="draft">খসড়া</option>{canPublish && <option value="published">প্রকাশ করুন</option>}</select></label>
-    <button className="btn dark" disabled={pending || imageUploading}><PendingLabel pending={pending} label="সংরক্ষণ হচ্ছে…">লেখা সংরক্ষণ করুন</PendingLabel></button>{state.message && <p role="status" className={state.success ? "form-success" : "form-error"}>{state.message}</p>}
+    <label>অবস্থা<select name="status" value={status} onChange={event => setStatus(event.target.value)}>
+      <option value="draft">খসড়া</option>
+      {canPublish && <>
+        <option value="published">এখন প্রকাশ করুন</option>
+        <option value="scheduled">সময় নির্ধারণ করুন</option>
+      </>}
+    </select></label>
+    {scheduling && <>
+      <label>প্রকাশের তারিখ ও সময় (ভারতীয় সময়)<input name="scheduledPublishAt" type="datetime-local" required
+        defaultValue={post?.scheduledPublishAt ? editorialTimeInput(post.scheduledPublishAt) : ""} /></label>
+      <small>নির্ধারিত সময়ে লেখা নিজে থেকে প্রকাশিত হবে। সময়সূচি বাতিল করতে খসড়া বেছে নিয়ে সংরক্ষণ করুন।</small>
+    </>}
+    {status === "draft" && <>
+      <label>পরিকল্পিত প্রকাশের তারিখ<input type="date" name="plannedPublishOn" defaultValue={post?.plannedPublishOn ?? ""} /></label>
+      <small>পরিকল্পিত তারিখটি লেখার তালিকায় দেখা যাবে।</small>
+    </>}
+    <button className="btn dark" disabled={pending || imageUploading}>
+      <PendingLabel pending={pending} label="সংরক্ষণ হচ্ছে…">{scheduling ? "সময় নির্ধারণ করুন" : "লেখা সংরক্ষণ করুন"}</PendingLabel>
+    </button>
+    {state.message && <p role="status" className={state.success ? "form-success" : "form-error"}>{state.message}</p>}
   </form>;
 }

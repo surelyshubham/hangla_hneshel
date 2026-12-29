@@ -233,10 +233,13 @@ export const blogPosts = pgTable("blog_posts", {
   categoryId: uuid("category_id").references(() => categories.id, { onDelete: 'set null' }),
   status: contentStatus("status").notNull().default("draft"),
   plannedPublishOn: date("planned_publish_on"),
+  scheduledPublishAt: timestamp("scheduled_publish_at", { withTimezone: true }),
   publishedAt: timestamp("published_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, table => [
+  check("blog_posts_schedule_requires_draft", sql`${table.scheduledPublishAt} IS NULL OR ${table.status} = 'draft'`),
+]);
 
 export const homeStorySections = pgTable("home_story_sections", {
   id: uuid("id").defaultRandom().primaryKey(),

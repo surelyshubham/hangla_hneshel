@@ -9,6 +9,9 @@ coverage/
 .env.*
 !.env.example
 *.log
+.workflow-data/
+src/app/.well-known/workflow/
 
 .vercel
 .env*
+/.swc

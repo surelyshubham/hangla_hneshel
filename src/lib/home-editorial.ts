@@ -1,6 +1,7 @@
 import "server-only";
-import { asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { blogPosts, categories, homeFeaturedStories, homeStorySections } from "@/db/schema";
+import { splitStoryImage } from "@/lib/content-rules";
 import { getDatabase } from "@/lib/database";
 
 export type HomeEditorialSettings = { sections: string[]; featured: string[] };
@@ -27,7 +28,7 @@ export async function homepageStoryBlocks() {
   ]);
   const byCategory = new Map(categoryList.map(category => [category.id, category]));
   const byStory = new Map(stories.map(story => [story.id, story]));
-  return layout.sections.flatMap(section => {
+  const blocks = layout.sections.flatMap(section => {
     if (section === "latest") {
       return [{ key: section, title: "গল্পের পাতায়", href: "/stories", stories: stories.slice(0, 3), featured: false }];
     }
@@ -46,4 +47,9 @@ export async function homepageStoryBlocks() {
       key: section, title: category.name, href: `/stories?category=${category.slug}`, stories: matches, featured: false,
     }] : [];
   });
+  const storyIds = [...new Set(blocks.flatMap(block => block.stories.map(story => story.id)))];
+  const illustrated = storyIds.length ? await db.select({ id: blogPosts.id, body: blogPosts.body }).from(blogPosts)
+    .where(and(inArray(blogPosts.id, storyIds), eq(blogPosts.status, "published"), eq(blogPosts.bodyFormat, "html"))) : [];
+  const images = new Map(illustrated.map(story => [story.id, splitStoryImage(story.body).image]));
+  return blocks.map(block => ({ ...block, stories: block.stories.map(story => ({ ...story, image: images.get(story.id) })) }));
 }

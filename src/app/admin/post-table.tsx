@@ -1,6 +1,6 @@
 import Link from "@/app/components/pending-link";
 import { postStatusLabels, type AdminPost, type PostState } from "@/lib/admin-posts";
-import { formatPostDate } from "@/lib/editorial-dates";
+import { formatPostDate, formatPostTime } from "@/lib/editorial-dates";
 
 const number = new Intl.NumberFormat("bn-IN");
 
@@ -8,7 +8,7 @@ export function PostStatusSummary({ totals, href }: {
   totals: Record<PostState, number>;
   href: (status: PostState) => string;
 }) {
-  const statuses: PostState[] = ["published", "planned", "draft", "archived"];
+  const statuses: PostState[] = ["published", "scheduled", "planned", "draft", "archived"];
   return <nav className="stat-grid post-status-summary" aria-label="লেখার অবস্থা">
     {statuses.map(status => (
       <Link key={status} className="stat" href={href(status)}>
@@ -20,7 +20,10 @@ export function PostStatusSummary({ totals, href }: {
 
 function PostDate({ post }: { post: AdminPost }) {
   if (post.status === "published" && post.publishedAt) {
-    return <><small>প্রকাশিত হয়েছে</small><time dateTime={post.publishedAt.toISOString()}>{formatPostDate(post.publishedAt)}</time></>;
+    return <><small>প্রকাশিত হয়েছে</small><time dateTime={post.publishedAt.toISOString()}>{formatPostTime(post.publishedAt)}</time></>;
+  }
+  if (post.scheduledAt) {
+    return <><small>নির্ধারিত প্রকাশ</small><time dateTime={post.scheduledAt.toISOString()}>{formatPostTime(post.scheduledAt)}</time></>;
   }
   if (post.status === "draft" && post.plannedOn) {
     return <><small>পরিকল্পিত প্রকাশ</small><time dateTime={post.plannedOn}>{formatPostDate(post.plannedOn)}</time></>;
@@ -38,12 +41,12 @@ export default function PostTable({ posts, canPublish, emptyMessage = "এখন
     <table className="table post-table">
       <thead><tr><th scope="col">শিরোনাম</th><th scope="col">অবস্থা</th><th scope="col">তারিখ</th><th scope="col">বিভাগ</th><th scope="col">লেখক</th></tr></thead>
       <tbody>{posts.map(post => {
-        const status = post.status === "draft" && post.plannedOn ? "planned" : post.status;
+        const status = post.scheduledAt ? "scheduled" : post.status === "draft" && post.plannedOn ? "planned" : post.status;
         return <tr key={post.id}>
           <td>
             <strong>{post.title}</strong>
             <div className="post-row-actions">
-              {(canPublish || post.status === "draft") && <Link href={`/admin/blog?edit=${post.id}`}>সম্পাদনা</Link>}
+              {(canPublish || (post.status === "draft" && !post.scheduledAt)) && <Link href={`/admin/blog?edit=${post.id}`}>সম্পাদনা</Link>}
               {post.status === "published" && <Link href={`/stories/${post.slug}`}>দেখুন ↗</Link>}
             </div>
           </td>

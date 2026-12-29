@@ -32,7 +32,11 @@ export default async function Home() {
             {block.stories.length ? (
               <div className="blog-row">
                 {block.stories.map(story => (
-                  <article className="blog-card" key={story.id}>
+                  <article className="blog-card home-story-card" key={story.id}>
+                    {story.image ? (
+                      // eslint-disable-next-line @next/next/no-img-element -- Articles can embed images from external hosts.
+                      <img className="home-story-image" src={story.image.src} alt={story.image.alt} loading="lazy" />
+                    ) : <div className="story-art home-story-image" aria-hidden="true">✿</div>}
                     <h3>{story.title}</h3><p>{story.excerpt}</p>
                     <Link className="text-link" href={`/stories/${story.slug}`}>লেখাটি পড়ুন →</Link>
                   </article>

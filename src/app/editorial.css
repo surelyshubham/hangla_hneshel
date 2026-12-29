@@ -11,7 +11,7 @@
 .editorial-heading { gap: 12px; flex-wrap: wrap; }
 .editorial-heading p { margin: .25rem 0 0; }
 .editorial-controls { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
-.post-status-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.post-status-summary { grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); }
 .post-filters { margin-block: 1rem; }
 .post-table td { vertical-align: top; }
 .post-table td:first-child { width: 35%; }
@@ -31,6 +31,17 @@
   margin-bottom: clamp(1rem, 3vw, 2rem);
 }
 .story-back { display: inline-block; margin-top: 1.5rem; }
+.home-story-image {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 8px;
+  overflow: hidden;
+  margin-bottom: .75rem;
+}
+.home-story-image.story-art { display: grid; place-items: center; }
 .home-editorial-layout { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .home-editorial-row {
   padding: 8px;

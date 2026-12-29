@@ -134,6 +134,13 @@
       "when": 1798559926633,
       "tag": "0018_editorial_dashboard",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798562939570,
+      "tag": "0019_scheduled_blog_posts",
+      "breakpoints": true
     }
   ]
 }
