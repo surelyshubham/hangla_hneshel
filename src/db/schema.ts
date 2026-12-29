@@ -2,6 +2,7 @@ import {
   type AnyPgColumn,
   bigint,
   boolean,
+  date,
   index,
   integer,
   pgEnum,
@@ -231,9 +232,26 @@ export const blogPosts = pgTable("blog_posts", {
   bodyFormat: varchar("body_format", { length: 10 }).notNull().default("plain"),
   categoryId: uuid("category_id").references(() => categories.id, { onDelete: 'set null' }),
   status: contentStatus("status").notNull().default("draft"),
+  plannedPublishOn: date("planned_publish_on"),
   publishedAt: timestamp("published_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const homeStorySections = pgTable("home_story_sections", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  kind: varchar("kind", { length: 10, enum: ["featured", "latest", "category"] }).notNull(),
+  categoryId: uuid("category_id").references(() => categories.id, { onDelete: "cascade" }).unique(),
+  position: integer("position").notNull(),
+}, table => [
+  check("home_story_section_kind", sql`(${table.kind} = 'category' AND ${table.categoryId} IS NOT NULL) OR
+    (${table.kind} IN ('featured', 'latest') AND ${table.categoryId} IS NULL)`),
+  uniqueIndex("home_story_sections_one_fixed_kind").on(table.kind).where(sql`${table.categoryId} IS NULL`),
+]);
+
+export const homeFeaturedStories = pgTable("home_featured_stories", {
+  postId: uuid("post_id").primaryKey().references(() => blogPosts.id, { onDelete: "cascade" }),
+  position: integer("position").notNull(),
 });
 
 export const restaurantPriceUnit = pgEnum("restaurant_price_unit", ["event", "guest"]);

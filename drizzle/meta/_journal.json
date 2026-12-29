@@ -127,6 +127,13 @@
       "when": 1798557863509,
       "tag": "0017_category_hierarchy",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798559926633,
+      "tag": "0018_editorial_dashboard",
+      "breakpoints": true
     }
   ]
 }

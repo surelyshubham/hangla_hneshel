@@ -1,5 +1,5 @@
 import Link from "@/app/components/pending-link";
-import { publishedStories } from "@/lib/content-queries";
+import { homepageStoryBlocks } from "@/lib/home-editorial";
 import { publishedIssues } from "@/lib/issue-queries";
 import IssueCard from "./components/issue-card";
 import SiteHeader from "./components/public-header";
@@ -13,7 +13,7 @@ import { asc,eq } from "drizzle-orm";
 
 export const dynamic = "force-dynamic";
 export default async function Home() {
-  const [issues, stories, slides] = await Promise.all([publishedIssues(3), publishedStories(),getDatabase().select({id:heroSlides.id,title:heroSlides.title,description:heroSlides.description,linkText:heroSlides.linkText,href:heroSlides.href}).from(heroSlides).where(eq(heroSlides.active,true)).orderBy(asc(heroSlides.position),asc(heroSlides.createdAt))]);
+  const [issues, storyBlocks, slides] = await Promise.all([publishedIssues(3), homepageStoryBlocks(),getDatabase().select({id:heroSlides.id,title:heroSlides.title,description:heroSlides.description,linkText:heroSlides.linkText,href:heroSlides.href}).from(heroSlides).where(eq(heroSlides.active,true)).orderBy(asc(heroSlides.position),asc(heroSlides.createdAt))]);
   const checkoutEnabled = productCheckoutConfigured("issue");
   return <>
     <SiteHeader />
@@ -22,7 +22,26 @@ export default async function Home() {
       <section className="section shell" id="issues"><div className="section-head"><div><span className="eyebrow">পড়ার জন্য বেছে নিন</span><h2 className="section-title">নতুন সংখ্যা</h2></div><Link href="/magazines" className="text-link">সব সংখ্যা দেখুন →</Link></div>{issues.length ? <div className="cards">{issues.map(issue=><IssueCard key={issue.id} issue={issue} checkoutEnabled={checkoutEnabled} sandbox={cataloguePaymentEnvironment() === "sandbox"}/>)}</div> : <p className="muted">নতুন সংখ্যা শীঘ্রই আসছে।</p>}</section>
       <div className="shell"><AdSlot /></div>
       <section className="paper-band" id="about"><div className="shell feature-grid"><div><span className="eyebrow">আপনার পড়ার সঙ্গী</span><h2 className="section-title">একটি সাবস্ক্রিপশনে,<br/>অনেক গল্পের দরজা।</h2><p className="muted">নতুন সংখ্যা, পুরনো প্রিয় রেসিপি আর নির্বাচিত বিশেষ লেখা—সব এক জায়গায়।</p><Link className="btn dark" href="/subscribe">সাবস্ক্রিপশন দেখুন</Link></div><div className="feature-card"><h3>পড়া শুরু করুন নিজের মতো</h3><p>প্রতিটি সংখ্যার প্রথম কয়েকটি পাতা বিনামূল্যে দেখে নিন। ভালো লাগলে কিনুন, অথবা সাবস্ক্রিপশনে খুলে নিন পুরো সংগ্রহ।</p><div className="steps"><div className="step"><b>০১ · আবিষ্কার</b><span>পছন্দের সংখ্যা খুঁজুন</span></div><div className="step"><b>০২ · প্রিভিউ</b><span>পাতা উল্টে দেখে নিন</span></div><div className="step"><b>০৩ · উপভোগ</b><span>যেখানেই, যখনই</span></div></div></div></div></section>
-      <section className="section shell" id="stories"><div className="section-head"><div><span className="eyebrow">ম্যাগাজিনের বাইরেও</span><h2 className="section-title">গল্পের পাতায়</h2></div><Link href="/stories" className="text-link">সব লেখা →</Link></div>{stories.length ? <div className="blog-row">{stories.slice(0,3).map(story=><article className="blog-card" key={story.id}><span className="eyebrow">গল্প</span><h3>{story.title}</h3><p>{story.excerpt}</p><Link className="text-link" href={`/stories/${story.slug}`}>লেখাটি পড়ুন →</Link></article>)}</div> : <p className="muted">নতুন গল্প শীঘ্রই আসছে।</p>}</section>
+      <div id="stories">
+        {storyBlocks.map(block => (
+          <section className={`section shell${block.featured ? " home-featured" : ""}`} key={block.key} aria-label={block.title}>
+            <div className="section-head">
+              <h2 className="section-title">{block.title}</h2>
+              <Link href={block.href} className="text-link">সব লেখা →</Link>
+            </div>
+            {block.stories.length ? (
+              <div className="blog-row">
+                {block.stories.map(story => (
+                  <article className="blog-card" key={story.id}>
+                    <h3>{story.title}</h3><p>{story.excerpt}</p>
+                    <Link className="text-link" href={`/stories/${story.slug}`}>লেখাটি পড়ুন →</Link>
+                  </article>
+                ))}
+              </div>
+            ) : <p className="muted">নতুন গল্প শীঘ্রই আসছে।</p>}
+          </section>
+        ))}
+      </div>
       <section className="shell"><div className="newsletter"><div><h2>চিঠির বাক্সে থাকুক নতুন গল্প</h2><p>নতুন সংখ্যা আর রান্নার গল্পের খবর পৌঁছে যাবে আপনার ইমেলে।</p></div><span className="newsletter-note">নিউজলেটার শীঘ্রই আসছে</span></div></section>
     </main>
     <SiteFooter />

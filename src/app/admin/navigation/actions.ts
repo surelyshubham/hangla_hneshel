@@ -5,9 +5,12 @@ import { categories, menuItems } from "@/db/schema";
 import { getDatabase } from "@/lib/database";
 import { requireRole } from "@/lib/authorization";
 import { validSlug } from "@/lib/content-rules";
+import type { MenuItem } from "@/lib/menu-order";
 export type State = { message: string; success?: boolean };
 const uuid = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 const field = (d: FormData, k: string) => String(d.get(k) ?? "").trim();
+const safeMenuHref = (href: string) => href.length <= 2048 &&
+  ((href.startsWith("/") && !href.startsWith("//") && !href.includes("\\")) || /^https?:\/\//i.test(href));
 const refresh = () => { revalidatePath("/"); revalidatePath("/stories"); revalidatePath("/admin/categories"); revalidatePath("/admin/menus"); };
 const categoryWriteLock = sql`select pg_advisory_xact_lock(hashtext('hangla:category-hierarchy'))`;
 
@@ -70,8 +73,7 @@ export async function deleteCategory(_s: State, data: FormData): Promise<State> 
 export async function saveMenu(_s: State, data: FormData): Promise<State> {
   await requireRole(["administrator"]);
   const id=field(data,"id"), label=field(data,"label"), href=field(data,"href"), parentId=field(data,"parentId") || null, rawPosition=field(data,"position"), position=Number(rawPosition);
-  const safeHref = (href.startsWith("/") && !href.startsWith("//") && !href.includes("\\")) || /^https?:\/\//i.test(href);
-  if(!label || label.length>120 || href.length>2048 || !safeHref || !Number.isInteger(position) || position<0 || position>9999 || (id && !uuid(id)) || (parentId && !uuid(parentId)) || id===parentId) return {message:"মেনুর নাম, সঠিক লিংক ও ক্রম লিখুন।"};
+  if(!label || label.length>120 || !safeMenuHref(href) || !Number.isInteger(position) || position<0 || position>9999 || (id && !uuid(id)) || (parentId && !uuid(parentId)) || id===parentId) return {message:"মেনুর নাম, সঠিক লিংক ও ক্রম লিখুন।"};
   try {
     const db=getDatabase();
     if(parentId) { const [parent]=await db.select().from(menuItems).where(eq(menuItems.id,parentId)); if(!parent || parent.parentId) return {message:"সাবমেনুর জন্য একটি মূল মেনু বেছে নিন।"}; }
@@ -85,23 +87,35 @@ export async function deleteMenu(_s: State,data: FormData): Promise<State> {
   try { const db=getDatabase(); const children=await db.select({id:menuItems.id}).from(menuItems).where(eq(menuItems.parentId,id)).limit(1); if(children.length) return {message:"আগে এই মেনুর সাবমেনুগুলো সরিয়ে দিন।"}; await db.delete(menuItems).where(eq(menuItems.id,id)); refresh(); return {message:"মেনু মুছে ফেলা হয়েছে।",success:true}; } catch {return {message:"মেনু মুছে ফেলা যায়নি।"};}
 }
 
-export async function saveMenuOrder(data: { id:string; parentId:string|null }[], original: {id:string; parentId:string|null; position:number; label:string; href:string}[]): Promise<State> {
+export async function saveMenuOrder(data: MenuItem[], original: MenuItem[]): Promise<State> {
   await requireRole(["administrator"]);
-  if (!Array.isArray(data) || !Array.isArray(original) || data.length > 200 || data.length !== original.length) return { message:"মেনুর তালিকা সঠিক নয়। পৃষ্ঠাটি আবার খুলুন।" };
+  if (!Array.isArray(data) || !Array.isArray(original) || data.length > 200 || data.length < original.length) return { message:"মেনুর তালিকা সঠিক নয়। পৃষ্ঠাটি আবার খুলুন।" };
   const ids=new Set<string>(); let currentParent:string|null=null;
   for (const item of data) {
-    if (!item || !uuid(item.id) || ids.has(item.id)) return { message:"মেনুর তালিকা সঠিক নয়।" };
+    if (!item || typeof item.id !== "string" || !uuid(item.id) || ids.has(item.id) ||
+        typeof item.label !== "string" || !item.label.trim() || item.label.length > 120 ||
+        typeof item.href !== "string" || !safeMenuHref(item.href)) return { message:"মেনুর তালিকা সঠিক নয়।" };
     ids.add(item.id);
     if (item.parentId === null) currentParent=item.id;
     else if (!uuid(item.parentId) || item.parentId!==currentParent) return { message:"সাবমেনুটি অবশ্যই তার মূল মেনুর নিচে থাকতে হবে।" };
   }
+  if (original.some(item => !item || !ids.has(item.id))) return { message:"মেনুর তালিকা সঠিক নয়। পৃষ্ঠাটি আবার খুলুন।" };
   try {
     const db=getDatabase();
     await db.transaction(async tx=>{
-      const current=await tx.select().from(menuItems).for("update");
+      await tx.execute(sql`lock table "menu_items" in share row exclusive mode`);
+      const current=await tx.select().from(menuItems);
       const fingerprint=(rows:typeof current)=>JSON.stringify([...rows].sort((a,b)=>a.id.localeCompare(b.id)).map(({id,parentId,position,label,href})=>({id,parentId,position,label,href})));
       if (fingerprint(current)!==fingerprint(original)) throw new Error("menu changed");
-      for (const [position,item] of data.entries()) await tx.update(menuItems).set({parentId:item.parentId,position}).where(eq(menuItems.id,item.id));
+      const existing = new Map(current.map(item => [item.id, item]));
+      for (const [position, item] of data.entries()) {
+        const saved = existing.get(item.id);
+        if (!saved) {
+          await tx.insert(menuItems).values({ id: item.id, label: item.label.trim(), href: item.href.trim(), parentId: item.parentId, position });
+        } else if (saved.parentId !== item.parentId || saved.position !== position) {
+          await tx.update(menuItems).set({ parentId: item.parentId, position }).where(eq(menuItems.id, item.id));
+        }
+      }
     });
     refresh(); return {message:"মেনুর নতুন বিন্যাস সংরক্ষিত হয়েছে।",success:true};
   } catch { return {message:"সংরক্ষণ করা যায়নি। তালিকাটি অন্য কোথাও পরিবর্তিত হয়ে থাকলে পৃষ্ঠাটি আবার খুলুন।"}; }

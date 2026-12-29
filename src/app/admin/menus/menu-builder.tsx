@@ -9,15 +9,27 @@ import { flattenMenu, indentMenu, moveMenu, outdentMenu, type MenuItem } from "@
 import { deleteMenu, saveMenu, saveMenuOrder, type State } from "../navigation/actions";
 import { PendingLabel } from "@/app/components/loading-indicator";
 import { useHydrated } from "@/lib/use-hydrated";
+import { groupCategories, type Category } from "@/lib/categories";
 
-type Category = { id:string; name:string; slug:string };
 const empty:State={message:""};
-function MenuFields({ item, categories, position, disabled }: { item?:MenuItem; categories:Category[]; position:number; disabled:boolean }) {
+function MenuFields({ item, categories, position, disabled, onAdd }: {
+  item?: MenuItem; categories: Category[]; position: number; disabled: boolean; onAdd?: (label: string, href: string) => void;
+}) {
   const [state,action,pending]=useActionState(saveMenu,empty);
   const [removed,remove,removing]=useActionState(deleteMenu,empty);
   const listId=useId();
   return <div className="menu-fields">
-    <form action={action} className="content-form" aria-label={item ? `${item.label} সম্পাদনা` : "নতুন মেনু যোগ করুন"}>
+    <form action={onAdd ? undefined : action} className="content-form" aria-label={item ? `${item.label} সম্পাদনা` : "নতুন মেনু যোগ করুন"}
+      onSubmit={onAdd ? event => {
+        event.preventDefault();
+        const data = new FormData(event.currentTarget);
+        const label = String(data.get("label") ?? "").trim();
+        const href = String(data.get("href") ?? "").trim();
+        if (label && href) {
+          onAdd(label, href);
+          event.currentTarget.reset();
+        }
+      } : undefined}>
       {item && <input type="hidden" name="id" value={item.id}/>}
       <input type="hidden" name="parentId" value={item?.parentId ?? ""}/><input type="hidden" name="position" value={item?.position ?? position}/>
       <label>মেনুতে যে নাম দেখাবে<input name="label" required maxLength={120} defaultValue={item?.label} disabled={disabled}/></label>
@@ -31,7 +43,10 @@ function MenuFields({ item, categories, position, disabled }: { item?:MenuItem; 
   </div>;
 }
 
-function SortableItem({item,persistedItem,index,items,dirty,disabled,onMove,categories}:{item:MenuItem;persistedItem:MenuItem;index:number;items:MenuItem[];dirty:boolean;disabled:boolean;onMove:(kind:"up"|"down"|"indent"|"outdent",id:string)=>void;categories:Category[]}) {
+function SortableItem({item,persistedItem,index,items,dirty,disabled,onMove,onRemove,categories}:{
+  item: MenuItem; persistedItem?: MenuItem; index: number; items: MenuItem[]; dirty: boolean; disabled: boolean;
+  onMove: (kind: "up" | "down" | "indent" | "outdent", id: string) => void; onRemove: (id: string) => void; categories: Category[];
+}) {
   const {attributes,listeners,setNodeRef,setActivatorNodeRef,transform,transition,isDragging}=useSortable({id:item.id,disabled});
   const hasChildren=items.some(i=>i.parentId===item.id);
   const hasPreviousRoot=items.slice(0,index).some(i=>i.parentId===null);
@@ -44,9 +59,10 @@ function SortableItem({item,persistedItem,index,items,dirty,disabled,onMove,cate
         <button type="button" onClick={()=>onMove("up",item.id)} disabled={disabled||index===0} aria-label={`${item.label} উপরে সরান`}>↑</button>
         <button type="button" onClick={()=>onMove("down",item.id)} disabled={disabled||index===items.length-1 || (hasChildren && !items.slice(index+1).some(i=>!i.parentId))} aria-label={`${item.label} নিচে সরান`}>↓</button>
         {item.parentId ? <button type="button" onClick={()=>onMove("outdent",item.id)} disabled={disabled} aria-label={`${item.label} মূল মেনু করুন`}>← মূল মেনু</button> : <button type="button" onClick={()=>onMove("indent",item.id)} disabled={disabled||hasChildren||!hasPreviousRoot} aria-label={`${item.label} সাবমেনু করুন`}>→ সাবমেনু</button>}
+        {!persistedItem && <button type="button" onClick={() => onRemove(item.id)} disabled={disabled}>খসড়া লিংক সরান</button>}
       </div>
     </div>
-    <details><summary>নাম বা লিংক বদলান</summary>{dirty && <p className="muted">তথ্য বদলানোর আগে মেনুর বিন্যাস সংরক্ষণ করুন।</p>}<MenuFields item={persistedItem} categories={categories} position={persistedItem.position} disabled={disabled||dirty}/></details>
+    {persistedItem && <details><summary>নাম বা লিংক বদলান</summary>{dirty && <p className="muted">তথ্য বদলানোর আগে মেনুর বিন্যাস সংরক্ষণ করুন।</p>}<MenuFields item={persistedItem} categories={categories} position={persistedItem.position} disabled={disabled||dirty}/></details>}
   </li>;
 }
 
@@ -54,13 +70,22 @@ export default function MenuBuilder({initial,categories}:{initial:MenuItem[];cat
   const [items,setItems]=useState(()=>flattenMenu(initial));
   const [baseline,setBaseline]=useState(initial);
   const [status,setStatus]=useState("");
+  const [categoryChoice, setCategoryChoice] = useState("");
   const [pending,startTransition]=useTransition();
   const ready = useHydrated();
   const disabled = !ready || pending;
   const router=useRouter();
   const sensors=useSensors(useSensor(PointerSensor,{activationConstraint:{distance:6}}),useSensor(KeyboardSensor,{coordinateGetter:sortableKeyboardCoordinates}));
   const dirty=JSON.stringify(items.map(({id,parentId})=>({id,parentId})))!==JSON.stringify(flattenMenu(baseline).map(({id,parentId})=>({id,parentId})));
+  const groups = groupCategories(categories);
   function update(next:MenuItem[], label:string) { if(JSON.stringify(next)===JSON.stringify(items)) return; setItems(next); setStatus(`${label}। পরিবর্তন প্রকাশ করতে মেনু সংরক্ষণ করুন।`); }
+  function add(label: string, href: string) {
+    update([...items, { id: crypto.randomUUID(), label, href, parentId: null, position: items.length }], `${label} যোগ হয়েছে`);
+  }
+  function removeNew(id: string) {
+    const remaining = items.filter(item => item.id !== id).map(item => item.parentId === id ? { ...item, parentId: null } : item);
+    update(flattenMenu(remaining), "খসড়া লিংক সরানো হয়েছে");
+  }
   function move(kind:"up"|"down"|"indent"|"outdent",id:string) {
     const index=items.findIndex(i=>i.id===id), item=items[index]; if(!item) return;
     if(kind==="indent") return update(indentMenu(items,id),`${item.label} সাবমেনু হয়েছে`);
@@ -76,12 +101,46 @@ export default function MenuBuilder({initial,categories}:{initial:MenuItem[];cat
     if(delta.x>35) next=indentMenu(next,id); else if(delta.x < -35) next=outdentMenu(next,id);
     update(next,`${item.label} সরানো হয়েছে`);
   }
-  function save(){startTransition(async()=>{const result=await saveMenuOrder(items.map(({id,parentId})=>({id,parentId})),baseline);setStatus(result.message);if(result.success){setBaseline(items);router.refresh();}});}
+  function save() {
+    startTransition(async () => {
+      try {
+        const result = await saveMenuOrder(items, baseline);
+        setStatus(result.message);
+        if (result.success) {setBaseline(items);router.refresh();}
+      } catch {
+        setStatus("মেনু সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।");
+      }
+    });
+  }
   return <>
     <div className="panel-head"><div><h2>মেনু সাজান</h2><p className="muted">⠿ ধরে উপরে বা নিচে টানুন। সাবমেনু করতে একটু ডানে, মূল মেনু করতে বামে টানুন। বোতাম দিয়েও সরাতে পারবেন।</p></div></div>
-    <div className="menu-builder-layout"><section className="panel menu-add-panel"><h2>মেনু যোগ করুন</h2>{dirty && <p className="muted">আগে আপনার বিন্যাস সংরক্ষণ করুন।</p>}<MenuFields categories={categories} position={Math.max(-1,...initial.map(i=>i.position))+1} disabled={dirty||disabled}/></section>
+    <div className="menu-builder-layout"><section className="panel menu-add-panel">
+      <h2>মেনু যোগ করুন</h2>
+      <form className="content-form" onSubmit={event => {
+        event.preventDefault();
+        const category = categories.find(item => item.id === categoryChoice);
+        if (!category) return;
+        add(category.name, `/stories?category=${category.slug}`);
+        setCategoryChoice("");
+      }}>
+        <label>বিভাগ বা উপবিভাগ
+          <select value={categoryChoice} onChange={event => setCategoryChoice(event.target.value)} disabled={disabled}>
+            <option value="">বিভাগ বেছে নিন</option>
+            {groups.map(({ category, children }) => children.length ? (
+              <optgroup key={category.id} label={category.name}>
+                <option value={category.id}>{category.name}</option>
+                {children.map(child => <option key={child.id} value={child.id}>{child.name}</option>)}
+              </optgroup>
+            ) : <option key={category.id} value={category.id}>{category.name}</option>)}
+          </select>
+        </label>
+        <button className="btn light" disabled={disabled || !categoryChoice}>বিভাগ মেনুতে যোগ করুন</button>
+      </form>
+      <MenuFields categories={categories} position={items.length} disabled={disabled} onAdd={add}/>
+      <p className="muted">গল্পের লিংক <code>/stories</code>-এর সাবমেনুতে বিভাগ ও উপবিভাগ স্বয়ংক্রিয়ভাবে দেখা যাবে।</p>
+    </section>
     <section className="panel menu-list-panel"><div className="menu-list-heading"><div><h2>আপনার মেনু</h2><span className="muted">সাবমেনু মূল মেনুর নিচে একটু ডানে দেখা যায়।</span></div><button type="button" className="btn dark" onClick={save} disabled={!dirty||disabled}><PendingLabel pending={pending} label="সংরক্ষণ হচ্ছে…">মেনু সংরক্ষণ করুন</PendingLabel></button></div>
-      {items.length ? <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}><SortableContext items={items.map(i=>i.id)} strategy={verticalListSortingStrategy}><ol className="menu-builder-list">{items.map((item,index)=><SortableItem key={item.id} item={item} persistedItem={baseline.find(row=>row.id===item.id) ?? item} index={index} items={items} dirty={dirty} disabled={disabled} onMove={move} categories={categories}/>)}</ol></SortableContext></DndContext> : <p>এখনো মেনু যোগ করা হয়নি।</p>}
+      {items.length ? <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}><SortableContext items={items.map(i=>i.id)} strategy={verticalListSortingStrategy}><ol className="menu-builder-list">{items.map((item,index)=><SortableItem key={item.id} item={item} persistedItem={baseline.find(row=>row.id===item.id)} index={index} items={items} dirty={dirty} disabled={disabled} onMove={move} onRemove={removeNew} categories={categories}/>)}</ol></SortableContext></DndContext> : <p>এখনো মেনু যোগ করা হয়নি।</p>}
       <p role="status" className="menu-status">{status}</p>{dirty && <p className="menu-unsaved">আপনার পরিবর্তন এখনো সংরক্ষিত হয়নি।</p>}
     </section></div>
   </>;

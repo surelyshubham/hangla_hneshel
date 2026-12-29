@@ -9,6 +9,7 @@ import { blogPosts, issues, magazines } from "@/db/schema";
 import { requireRole } from "@/lib/authorization";
 import { and, eq } from "drizzle-orm";
 import { cleanRichText, validSlug } from "@/lib/content-rules";
+import { isEditorialDate } from "@/lib/editorial-calendar";
 import { dispatchIssueReleases, queueIssueRelease } from "@/lib/issue-notices";
 
 export type FormState = { message: string; success?: boolean; id?: string };
@@ -79,24 +80,38 @@ export async function createBlogPost(_state: FormState, data: FormData): Promise
   const providedSlug = textField(data, "slug", 200);
   const id = textField(data, "id", 36);
   const categoryId = textField(data, "categoryId", 36) || null;
+  const plannedPublishOn = String(data.get("plannedPublishOn") ?? "").trim() || null;
   const status = statusField(data);
   if (status === "published" && author.role !== "administrator") return { message: "শুধুমাত্র প্রশাসক লেখা প্রকাশ করতে পারবেন।" };
   if (!title || !excerpt || !body.replace(/<[^>]*>/g, '').trim()) return { message: "শিরোনাম, সারাংশ ও লেখাটি পূরণ করুন।" };
   if ((status === "published" || providedSlug) && !validSlug(providedSlug)) return { message: "প্রকাশ করতে ইংরেজি ছোট হাতের অক্ষর, সংখ্যা ও হাইফেন দিয়ে সঠিক URL লিখুন।" };
   if (id && !/^[0-9a-f-]{36}$/i.test(id)) return { message: "লেখাটি পাওয়া যায়নি।" };
   if (categoryId && !/^[0-9a-f-]{36}$/i.test(categoryId)) return { message: "সঠিক বিভাগ নির্বাচন করুন।" };
+  if (plannedPublishOn && !isEditorialDate(plannedPublishOn)) return { message: "সঠিক পরিকল্পিত প্রকাশের তারিখ দিন।" };
   try {
     const db = getDatabase();
     let savedId = id;
     if (id) {
       const [existing] = await db.select().from(blogPosts).where(eq(blogPosts.id, id)).limit(1);
       if (!existing || (author.role !== "administrator" && (existing.authorId !== author.id || existing.status !== "draft"))) return { message: "এই লেখাটি সম্পাদনার অনুমতি নেই।" };
-      await db.update(blogPosts).set({ title, excerpt, body, bodyFormat: "html", categoryId, status, slug: providedSlug || existing.slug, publishedAt: status === "published" ? existing.publishedAt ?? new Date() : null, updatedAt: new Date() }).where(eq(blogPosts.id, id));
+      const [updated] = await db.update(blogPosts).set({
+        title, excerpt, body, bodyFormat: "html", categoryId, status, slug: providedSlug || existing.slug,
+        plannedPublishOn: data.has("plannedPublishOn") ? plannedPublishOn : existing.plannedPublishOn,
+        publishedAt: status === "published" ? existing.publishedAt ?? new Date() : null, updatedAt: new Date(),
+      }).where(and(
+        eq(blogPosts.id, id),
+        author.role === "editor" ? and(eq(blogPosts.authorId, author.id), eq(blogPosts.status, "draft")) : undefined,
+      )).returning({ id: blogPosts.id });
+      if (!updated) return { message: "এই লেখাটি সম্পাদনার অনুমতি নেই।" };
     } else {
-      const [created] = await db.insert(blogPosts).values({ authorId: author.id, title, excerpt, body, bodyFormat: "html", categoryId, status, slug: providedSlug || `draft-${randomUUID()}`, publishedAt: status === "published" ? new Date() : null }).returning({ id: blogPosts.id });
+      const [created] = await db.insert(blogPosts).values({ authorId: author.id, title, excerpt, body, bodyFormat: "html",
+        categoryId, status, plannedPublishOn, slug: providedSlug || `draft-${randomUUID()}`,
+        publishedAt: status === "published" ? new Date() : null,
+      }).returning({ id: blogPosts.id });
       savedId = created.id;
     }
     revalidatePath("/"); revalidatePath("/stories"); revalidatePath("/admin/blog");
+    revalidatePath("/admin/content"); revalidatePath("/admin/homepage");
     return { message: status === "published" ? "লেখাটি প্রকাশিত হয়েছে।" : "লেখার খসড়া সংরক্ষিত হয়েছে।", success: true, id: savedId };
   } catch { return { message: "সংরক্ষণ করা যায়নি। URL আগে ব্যবহার হয়েছে কি না ও বিভাগ যাচাই করুন।" }; }
 }
