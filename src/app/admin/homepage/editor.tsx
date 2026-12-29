@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, useTransition } from "react";
+import { useId, useState } from "react";
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -66,7 +66,7 @@ export default function HomeEditorialEditor({ settings, categories, posts }: {
   const [sectionChoice, setSectionChoice] = useState("");
   const [storyChoice, setStoryChoice] = useState("");
   const [result, setResult] = useState<{ message: string; success?: boolean }>({ message: "" });
-  const [pending, startTransition] = useTransition();
+  const [pending, setPending] = useState(false);
   const ready = useHydrated();
   const disabled = !ready || pending;
   const dirty = JSON.stringify(layout) !== JSON.stringify(baseline);
@@ -81,16 +81,19 @@ export default function HomeEditorialEditor({ settings, categories, posts }: {
     setResult({ message: "" });
   }
 
-  function save() {
-    startTransition(async () => {
-      try {
-        const next = await saveHomeEditorial(layout, baseline);
-        setResult(next);
-        if (next.success) setBaseline(layout);
-      } catch {
-        setResult({ message: "সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।" });
-      }
-    });
+  async function save() {
+    if (disabled || !dirty) return;
+    setPending(true);
+    setResult({ message: "" });
+    try {
+      const next = await saveHomeEditorial(layout, baseline);
+      setResult(next);
+      if (next.success) setBaseline(layout);
+    } catch {
+      setResult({ message: "সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।" });
+    } finally {
+      setPending(false);
+    }
   }
 
   return (

@@ -50,7 +50,6 @@ export async function saveHomeEditorial(layout: HomeEditorialSettings, previous:
     });
     if (errorMessage) return { message: errorMessage };
     revalidatePath("/");
-    revalidatePath("/admin/homepage");
     return { success: true, message: "হোমপেজের বিন্যাস সংরক্ষিত হয়েছে।" };
   } catch {
     return { message: "হোমপেজের বিন্যাস সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।" };
