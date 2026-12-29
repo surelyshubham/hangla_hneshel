@@ -47,7 +47,7 @@ export default function BlogEditor({ post, categories, canPublish }: { post?: Po
       </select>
     </label>
     <label>পরিকল্পিত প্রকাশের তারিখ<input type="date" name="plannedPublishOn" defaultValue={post?.plannedPublishOn ?? ""} /></label>
-    <small>তারিখটি কনটেন্ট ক্যালেন্ডারে দেখা যাবে। প্রকাশ করতে অবস্থা থেকে প্রকাশ করুন বেছে নিন।</small>
+    <small>পরিকল্পিত তারিখটি লেখার তালিকায় দেখা যাবে। লেখা প্রকাশ করতে অবস্থা থেকে প্রকাশ করুন বেছে নিন।</small>
     <span>সম্পূর্ণ লেখা</span><div className="rich-editor"><div className="rich-toolbar" aria-label="লেখার সাজসজ্জা">
       <button type="button" onClick={()=>editor?.chain().focus().toggleBold().run()} aria-label="বোল্ড">B</button><button type="button" onClick={()=>editor?.chain().focus().toggleItalic().run()} aria-label="ইটালিক"><i>I</i></button><button type="button" onClick={()=>editor?.chain().focus().toggleHeading({level:2}).run()}>শিরোনাম</button><button type="button" onClick={()=>editor?.chain().focus().toggleBulletList().run()}>তালিকা</button><button type="button" onClick={()=>editor?.chain().focus().toggleOrderedList().run()}>ক্রমিক তালিকা</button><button type="button" onClick={()=>{ const url=window.prompt("লিংক দিন (https://)"); if(url && /^https?:\/\//i.test(url)) editor?.chain().focus().setLink({href:url}).run(); }}>লিংক</button>
     </div><EditorContent editor={editor} /></div>

@@ -1,21 +1,41 @@
 import Link from "@/app/components/pending-link";
 import { count, eq } from "drizzle-orm";
-import { blogPosts, magazines } from "@/db/schema";
+import { magazines } from "@/db/schema";
 import { getDatabase } from "@/lib/database";
 import { requireRole } from "@/lib/authorization";
-import { redirect } from "next/navigation";
 import { adminCommerceCounts, adminReportRange } from "@/lib/admin-reporting";
+import { adminPostTotals, listAdminPosts, postScope } from "@/lib/admin-posts";
+import PostTable, { PostStatusSummary } from "./post-table";
 
 export const dynamic = "force-dynamic";
-export default async function AdminHome({ searchParams }: { searchParams: Promise<{ period?: string; from?: string; to?: string; environment?: string }> }) {
+type DashboardQuery = { period?: string; from?: string; to?: string; environment?: string };
+
+export default async function AdminHome({ searchParams }: { searchParams: Promise<DashboardQuery> }) {
   const user = await requireRole(["administrator", "editor"]);
-  if (user.role === "editor") redirect("/admin/blog");
+  const scope = postScope(user);
+  const [totals, posts] = await Promise.all([adminPostTotals(scope), listAdminPosts(scope, 5)]);
+  return <>
+    <div className="panel-head editorial-heading">
+      <h2>কনটেন্ট ওভারভিউ</h2>
+      <Link href="/admin/blog" className="btn dark">নতুন লেখা</Link>
+    </div>
+    <PostStatusSummary totals={totals} href={status => `/admin/content?status=${status}`} />
+    <section className="panel" aria-labelledby="recent-posts-title">
+      <div className="panel-head editorial-heading">
+        <h2 id="recent-posts-title">সাম্প্রতিক লেখা</h2>
+        <Link href="/admin/content" className="text-link">সব লেখা →</Link>
+      </div>
+      <PostTable posts={posts} canPublish={user.role === "administrator"} />
+    </section>
+    {user.role === "administrator" && <CommerceOverview searchParams={searchParams} />}
+  </>;
+}
+
+async function CommerceOverview({ searchParams }: { searchParams: Promise<DashboardQuery> }) {
   const db = getDatabase();
   const range = adminReportRange(await searchParams);
-  const [magazineCount, storyCount, draftCount, commerce] = await Promise.all([
+  const [magazineCount, commerce] = await Promise.all([
     db.select({ value: count() }).from(magazines).where(eq(magazines.status, "published")),
-    db.select({ value: count() }).from(blogPosts).where(eq(blogPosts.status, "published")),
-    db.select({ value: count() }).from(blogPosts).where(eq(blogPosts.status, "draft")),
     adminCommerceCounts(range),
   ]);
   const format = new Intl.NumberFormat("bn-BD");
@@ -37,11 +57,7 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
       <div className="stat"><span>পরিশোধকারী গ্রাহক</span><strong>{format.format(commerce.paidBuyers)}</strong></div>
       <Link className="stat" href="/admin/readers"><span>নতুন পাঠক</span><strong>{format.format(commerce.registrations.all)}</strong><small>যাচাইকৃত {format.format(commerce.registrations.verified)}</small></Link>
       <Link className="stat" href="/admin/subscriptions"><span>বর্তমান সক্রিয় অনলাইন সদস্যপদ</span><strong>{format.format(commerce.memberships.active)}</strong><small>৩০ দিনে শেষ হবে {format.format(commerce.memberships.expiring)}</small></Link>
+      <Link className="stat" href="/admin/magazines"><span>প্রকাশিত ম্যাগাজিন</span><strong>{format.format(magazineCount[0].value)}</strong></Link>
     </div>
-    <div className="panel"><h2>প্রকাশনার অবস্থা</h2><div className="admin-grid">
-      <Link className="admin-link" href="/admin/magazines"><b>প্রকাশিত ম্যাগাজিন</b><span>{format.format(magazineCount[0].value)}</span></Link>
-      <Link className="admin-link" href="/admin/blog"><b>প্রকাশিত লেখা</b><span>{format.format(storyCount[0].value)}</span></Link>
-      <Link className="admin-link" href="/admin/blog"><b>ব্লগের খসড়া</b><span>{format.format(draftCount[0].value)}</span></Link>
-    </div></div>
   </>;
 }

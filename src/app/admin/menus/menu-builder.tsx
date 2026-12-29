@@ -137,7 +137,7 @@ export default function MenuBuilder({initial,categories}:{initial:MenuItem[];cat
         <button className="btn light" disabled={disabled || !categoryChoice}>বিভাগ মেনুতে যোগ করুন</button>
       </form>
       <MenuFields categories={categories} position={items.length} disabled={disabled} onAdd={add}/>
-      <p className="muted">গল্পের লিংক <code>/stories</code>-এর সাবমেনুতে বিভাগ ও উপবিভাগ স্বয়ংক্রিয়ভাবে দেখা যাবে।</p>
+      <p className="muted">ওয়েবসাইটের মেনুতে আপনার সংরক্ষিত লিংকগুলো দেখা যাবে। সব বিভাগ গল্পের পাতায় রয়েছে।</p>
     </section>
     <section className="panel menu-list-panel"><div className="menu-list-heading"><div><h2>আপনার মেনু</h2><span className="muted">সাবমেনু মূল মেনুর নিচে একটু ডানে দেখা যায়।</span></div><button type="button" className="btn dark" onClick={save} disabled={!dirty||disabled}><PendingLabel pending={pending} label="সংরক্ষণ হচ্ছে…">মেনু সংরক্ষণ করুন</PendingLabel></button></div>
       {items.length ? <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}><SortableContext items={items.map(i=>i.id)} strategy={verticalListSortingStrategy}><ol className="menu-builder-list">{items.map((item,index)=><SortableItem key={item.id} item={item} persistedItem={baseline.find(row=>row.id===item.id)} index={index} items={items} dirty={dirty} disabled={disabled} onMove={move} onRemove={removeNew} categories={categories}/>)}</ol></SortableContext></DndContext> : <p>এখনো মেনু যোগ করা হয়নি।</p>}

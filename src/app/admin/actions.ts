@@ -9,7 +9,7 @@ import { blogPosts, issues, magazines } from "@/db/schema";
 import { requireRole } from "@/lib/authorization";
 import { and, eq } from "drizzle-orm";
 import { cleanRichText, validSlug } from "@/lib/content-rules";
-import { isEditorialDate } from "@/lib/editorial-calendar";
+import { isEditorialDate } from "@/lib/editorial-dates";
 import { dispatchIssueReleases, queueIssueRelease } from "@/lib/issue-notices";
 
 export type FormState = { message: string; success?: boolean; id?: string };
@@ -111,7 +111,7 @@ export async function createBlogPost(_state: FormState, data: FormData): Promise
       savedId = created.id;
     }
     revalidatePath("/"); revalidatePath("/stories"); revalidatePath("/admin/blog");
-    revalidatePath("/admin/content"); revalidatePath("/admin/homepage");
+    revalidatePath("/admin"); revalidatePath("/admin/content"); revalidatePath("/admin/homepage");
     return { message: status === "published" ? "লেখাটি প্রকাশিত হয়েছে।" : "লেখার খসড়া সংরক্ষিত হয়েছে।", success: true, id: savedId };
   } catch { return { message: "সংরক্ষণ করা যায়নি। URL আগে ব্যবহার হয়েছে কি না ও বিভাগ যাচাই করুন।" }; }
 }

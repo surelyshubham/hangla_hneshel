@@ -47,17 +47,18 @@ export default async function StoriesPage({ searchParams }: { searchParams: Prom
         )}
         {visible.length ? (
           <div className="story-grid">
-            {visible.map(story => (
-              <article className="story-tile" key={story.id}>
+            {visible.map(story => {
+              const storyCategory = story.categoryId ? categoryById.get(story.categoryId) : undefined;
+              return <article className="story-tile" key={story.id}>
                 <div className="story-art" aria-hidden="true">✿</div>
                 <div className="story-copy">
-                  <span className="eyebrow">{(story.categoryId && categoryById.get(story.categoryId)?.name) || "গল্প"}</span>
+                  {storyCategory && <span className="eyebrow">{storyCategory.name}</span>}
                   <h2>{story.title}</h2>
                   <p>{story.excerpt}</p>
                   <Link className="text-link" href={`/stories/${story.slug}`}>সম্পূর্ণ লেখা পড়ুন →</Link>
                 </div>
-              </article>
-            ))}
+              </article>;
+            })}
           </div>
         ) : (
           <div className="empty-state"><h2>নতুন গল্প শীঘ্রই আসছে</h2><p>প্রকাশিত লেখাগুলো এখানে দেখা যাবে।</p></div>
