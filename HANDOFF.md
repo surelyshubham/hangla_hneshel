@@ -67,7 +67,13 @@ The existing VPS also hosts Xtra Time services. It runs Ubuntu 24.04, Nginx on p
 
 ## Issue publication and homepage
 
-At `/admin/homepage`, administrators manage **নতুন সংখ্যা** and **বেস্টসেলার ম্যাগাজিন** separately from the article layout. Newest shows the four latest published issues by default. Choose **নিজের পছন্দের সংখ্যা ও ক্রম** to select and reorder that list. Use the same drag handles or up/down buttons to curate Bestsellers. Save using **ম্যাগাজিনের বিন্যাস সংরক্ষণ করুন**. Bestsellers appears when it contains a published issue. Apply `0020_homepage_issue_sections.sql` before deploying these controls.
+1. Open **হোমপেজ সাজান** in the admin sidebar (`/admin/homepage`).
+2. Under **নতুন সংখ্যা** (Newest Issues), select **প্রকাশের তারিখ অনুযায়ী নতুন চারটি** to show the four most recently published issues automatically. Select **নিজের পছন্দের সংখ্যা ও ক্রম** to choose the issues and set their order yourself.
+3. Under **বেস্টসেলার ম্যাগাজিন** (Bestsellers), choose a published issue and click **সংখ্যা যোগ করুন**. Add as many issues as you want to feature. The section appears on the homepage when its saved list contains a published issue.
+4. In either manual list, use **সংখ্যা যোগ করুন** to add issues, drag the handle or use the up and down arrows to reorder them, and click **সরান** to remove an issue from that section. To place issue 150 first, move it to the top of the relevant list.
+5. Click **ম্যাগাজিনের বিন্যাস সংরক্ষণ করুন**, then open the homepage to check both lists. Removing an issue from a homepage section keeps it available in the catalogue while it is published.
+
+Apply `0020_homepage_issue_sections.sql` before deploying these controls to a new database.
 
 Newest cards show their site publication dates in Indian time. Both homepage sections link to `/magazines`, which lists all published issues with their dates, covers, preview links, and purchase prices. Both the parent magazine and the issue must be published to be visible. Administrators can change a magazine’s publication status at `/admin/magazines`; `/admin/issues` warns when a parent magazine is still a draft. The reader continues to enforce preview limits on the server.
 
