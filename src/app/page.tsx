@@ -56,7 +56,7 @@ export default async function Home() {
                       <img className="home-story-image" src={story.image.src} alt={story.image.alt} loading="lazy" />
                     ) : <div className="story-art home-story-image" aria-hidden="true">✿</div>}
                     <h3>{story.title}</h3><p>{story.excerpt}</p>
-                    <Link className="text-link" href={`/stories/${story.slug}`}>লেখাটি পড়ুন →</Link>
+                    <Link className="text-link" href={story.href}>লেখাটি পড়ুন →</Link>
                   </article>
                 ))}
               </div>

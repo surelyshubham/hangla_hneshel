@@ -1,10 +1,26 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { validSlug, cleanRichText, splitStoryImage } from '../src/lib/content-rules';
+import { canUseCategoryPath, storyListPath, storyPath } from '../src/lib/story-paths';
 
 test('publication slugs use lowercase English words, digits and single hyphens', () => {
   for (const slug of ['bengali-food', 'recipe-42']) assert.equal(validSlug(slug), true);
   for (const slug of ['', 'বাংলা', 'Hello-world', 'a--b', '-recipe', 'recipe/one']) assert.equal(validSlug(slug), false);
+});
+
+test('article and archive URLs start with the assigned category slug', () => {
+  assert.equal(storyPath('nolen-gurer-sandesh-at-home', 'bengali-sweets'), '/bengali-sweets/nolen-gurer-sandesh-at-home');
+  assert.equal(storyPath('kolkata-tea-stall-addas', 'food-editorial'), '/food-editorial/kolkata-tea-stall-addas');
+  assert.equal(storyListPath('bengali-sweets', { date: '', month: '2027-01' }), '/bengali-sweets?month=2027-01');
+  assert.equal(storyListPath(), '/stories');
+});
+
+test('application routes are reserved and uncategorized articles still have a public URL', () => {
+  for (const slug of ['admin', 'api', 'login', 'reader', 'stories', 'uncategorized', '../recipes']) {
+    assert.equal(canUseCategoryPath(slug), false);
+  }
+  assert.equal(storyPath('a-post'), '/uncategorized/a-post');
+  assert.equal(storyListPath('reader'), '/stories?category=reader');
 });
 
 test('rich text keeps supported markup but strips scripts and dangerous attributes', () => {

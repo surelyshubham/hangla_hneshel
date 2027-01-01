@@ -5,6 +5,7 @@ import { categories, menuItems } from "@/db/schema";
 import { getDatabase } from "@/lib/database";
 import { requireRole } from "@/lib/authorization";
 import { validSlug } from "@/lib/content-rules";
+import { canUseCategoryPath } from "@/lib/story-paths";
 import type { MenuItem } from "@/lib/menu-order";
 export type State = { message: string; success?: boolean };
 const uuid = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
@@ -21,6 +22,7 @@ export async function saveCategory(_s: State, data: FormData): Promise<State> {
   if (!name || name.length > 120 || !validSlug(slug) || (id && !uuid(id))) {
     return { message: "বিভাগের নাম ও সঠিক ইংরেজি URL লিখুন।" };
   }
+  if (!canUseCategoryPath(slug)) return { message: "এই URL ওয়েবসাইটের অন্য পৃষ্ঠার জন্য রাখা আছে।" };
   if (parentId && (!uuid(parentId) || parentId === id)) return { message: "একটি মূল বিভাগ বেছে নিন।" };
   try {
     const message = await getDatabase().transaction(async tx => {

@@ -60,6 +60,7 @@ export function listAdminPosts(where: SQL | undefined, limit: number, offset = 0
     publishedAt: blogPosts.publishedAt,
     updatedAt: blogPosts.updatedAt,
     category: categories.name,
+    categorySlug: categories.slug,
     authorName: users.displayName,
   }).from(blogPosts).leftJoin(categories, eq(categories.id, blogPosts.categoryId))
     .innerJoin(users, eq(users.id, blogPosts.authorId)).where(where)

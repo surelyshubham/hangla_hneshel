@@ -10,6 +10,7 @@ import { uploadContentImage } from "./image-actions";
 import { LoadingIndicator, PendingLabel } from "@/app/components/loading-indicator";
 import { groupCategories, type Category } from "@/lib/categories";
 import { editorialTimeInput } from "@/lib/editorial-dates";
+import { storyPath, validSlug } from "@/lib/story-paths";
 
 type Post = { id: string; title: string; excerpt: string; body: string; bodyFormat: string; slug: string; categoryId: string | null; plannedPublishOn: string | null; scheduledPublishAt: Date | null; status: string };
 export default function BlogEditor({ post, categories, canPublish }: { post?: Post; categories: Category[]; canPublish: boolean }) {
@@ -20,6 +21,9 @@ export default function BlogEditor({ post, categories, canPublish }: { post?: Po
   const [imageMessage, setImageMessage] = useState("");
   const [imageUploading, setImageUploading] = useState(false);
   const [status, setStatus] = useState(post?.scheduledPublishAt ? "scheduled" : post?.status === "published" ? "published" : "draft");
+  const [slug, setSlug] = useState(post?.slug.startsWith("draft-") ? "" : post?.slug ?? "");
+  const [categoryId, setCategoryId] = useState(post?.categoryId ?? "");
+  const category = categories.find(item => item.id === categoryId);
   const scheduling = status === "scheduled";
   const initial = post?.bodyFormat === "html" ? post.body : post?.body ? `<p>${post.body.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, "<br>")}</p>` : "";
   const [body, setBody] = useState(initial);
@@ -37,10 +41,12 @@ export default function BlogEditor({ post, categories, canPublish }: { post?: Po
     {post && <input type="hidden" name="id" value={post.id} />}
     <label>শিরোনাম<input name="title" required maxLength={220} defaultValue={post?.title} /></label>
     <label>সারাংশ<textarea name="excerpt" required maxLength={500} rows={2} defaultValue={post?.excerpt} /></label>
-    <label>URL স্লাগ (প্রকাশের জন্য আবশ্যক)<input name="slug" defaultValue={post?.slug.startsWith("draft-") ? "" : post?.slug} maxLength={200} pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="bengali-food-story" autoCapitalize="none" spellCheck={false} aria-describedby="slug-help" /></label>
-    <small id="slug-help">ইংরেজি ছোট হাতের অক্ষর, সংখ্যা ও হাইফেন ব্যবহার করুন। /stories/ এর পরে এটি দেখা যাবে।</small>
+    <label>URL স্লাগ (প্রকাশের জন্য আবশ্যক)<input name="slug" value={slug} onChange={event => setSlug(event.target.value)} maxLength={200} pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="bengali-food-story" autoCapitalize="none" spellCheck={false} aria-describedby="slug-help" /></label>
+    <small id="slug-help">ইংরেজি ছোট হাতের অক্ষর, সংখ্যা ও হাইফেন ব্যবহার করুন। বিভাগের স্লাগ URL-এ আগে থাকবে।
+      {category && <> <code>{storyPath(validSlug(slug) ? slug : "article-slug", category.slug)}</code></>}
+    </small>
     <label>বিভাগ বা উপবিভাগ
-      <select name="categoryId" defaultValue={post?.categoryId ?? ""}>
+      <select name="categoryId" value={categoryId} onChange={event => setCategoryId(event.target.value)}>
         <option value="">বিভাগ নির্বাচন করুন</option>
         {groupCategories(categories).map(({ category, children }) => children.length ? (
           <optgroup key={category.id} label={category.name}>

@@ -10,6 +10,7 @@ import { deleteMenu, saveMenu, saveMenuOrder, type State } from "../navigation/a
 import { PendingLabel } from "@/app/components/loading-indicator";
 import { useHydrated } from "@/lib/use-hydrated";
 import { groupCategories, type Category } from "@/lib/categories";
+import { storyListPath } from "@/lib/story-paths";
 
 const empty:State={message:""};
 function MenuFields({ item, categories, position, disabled, onAdd }: {
@@ -34,7 +35,7 @@ function MenuFields({ item, categories, position, disabled, onAdd }: {
       <input type="hidden" name="parentId" value={item?.parentId ?? ""}/><input type="hidden" name="position" value={item?.position ?? position}/>
       <label>মেনুতে যে নাম দেখাবে<input name="label" required maxLength={120} defaultValue={item?.label} disabled={disabled}/></label>
       <label>লিংক<input name="href" required maxLength={2048} defaultValue={item?.href} placeholder="/stories" list={listId} disabled={disabled}/></label>
-      <datalist id={listId}><option value="/"/><option value="/stories"/><option value="/magazines"/><option value="/account"/><option value="/subscribe"/>{categories.map(c=><option key={c.id} value={`/stories?category=${c.slug}`}>{c.name}</option>)}</datalist>
+      <datalist id={listId}><option value="/"/><option value="/stories"/><option value="/magazines"/><option value="/account"/><option value="/subscribe"/>{categories.map(c=><option key={c.id} value={storyListPath(c.slug)}>{c.name}</option>)}</datalist>
       <small>ওয়েবসাইটের লিংক লিখুন, অথবা তালিকা থেকে একটি বিভাগ বেছে নিন।</small>
       <button className="btn dark" disabled={disabled||pending}><PendingLabel pending={pending} label="সংরক্ষণ হচ্ছে…">{item ? "তথ্য সংরক্ষণ" : "মেনুতে যোগ করুন"}</PendingLabel></button>
       {state.message && <p role="status" className={state.success ? "form-success":"form-error"}>{state.message}</p>}
@@ -120,7 +121,7 @@ export default function MenuBuilder({initial,categories}:{initial:MenuItem[];cat
         event.preventDefault();
         const category = categories.find(item => item.id === categoryChoice);
         if (!category) return;
-        add(category.name, `/stories?category=${category.slug}`);
+        add(category.name, storyListPath(category.slug));
         setCategoryChoice("");
       }}>
         <label>বিভাগ বা উপবিভাগ

@@ -1,15 +1,25 @@
+import type { Metadata } from "next";
 import Link from "@/app/components/pending-link";
-import { notFound } from "next/navigation";
-import { publishedStory } from "@/lib/content-queries";
+import type { publishedStory } from "@/lib/content-queries";
 import AdSlot from "@/app/components/ad-slot";
 import { splitStoryImage } from "@/lib/content-rules";
 import PublicHeader from "@/app/components/public-header";
 import SiteFooter from "@/app/components/site-footer";
-export const dynamic = "force-dynamic";
-export default async function StoryPage({ params }: { params: Promise<{ slug: string }> }) {
-  const { slug } = await params;
-  const story = await publishedStory(slug);
-  if (!story) notFound();
+import { storyListPath, storyPath } from "@/lib/story-paths";
+
+type Story = NonNullable<Awaited<ReturnType<typeof publishedStory>>>;
+
+export function articleMetadata({ post, category }: Story): Metadata {
+  return {
+    title: post.title,
+    description: post.excerpt,
+    alternates: {
+      canonical: new URL(storyPath(post.slug, category?.slug), "https://www.hanglamagazine.com"),
+    },
+  };
+}
+
+export default function StoryArticle({ story }: { story: Story }) {
   const { post, category } = story;
   const richText = post.bodyFormat === "html" ? splitStoryImage(post.body) : null;
   return <>
@@ -22,7 +32,7 @@ export default async function StoryPage({ params }: { params: Promise<{ slug: st
             title={richText.image.title} fetchPriority="high" />
         )}
         <h1 className="section-title">{post.title}</h1>
-        {category && <Link href={`/stories?category=${category.slug}`} className="eyebrow">{category.name}</Link>}
+        {category && <Link href={storyListPath(category.slug)} className="eyebrow">{category.name}</Link>}
         <p className="article-excerpt">{post.excerpt}</p>
         {richText
           ? <div className="article-text rich-output" dangerouslySetInnerHTML={{ __html: richText.html }} />

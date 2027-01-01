@@ -1,6 +1,7 @@
 import Link from "@/app/components/pending-link";
 import { postStatusLabels, type AdminPost, type PostState } from "@/lib/admin-posts";
 import { formatPostDate, formatPostTime } from "@/lib/editorial-dates";
+import { storyPath } from "@/lib/story-paths";
 
 const number = new Intl.NumberFormat("bn-IN");
 
@@ -47,7 +48,7 @@ export default function PostTable({ posts, canPublish, emptyMessage = "এখন
             <strong>{post.title}</strong>
             <div className="post-row-actions">
               {(canPublish || (post.status === "draft" && !post.scheduledAt)) && <Link href={`/admin/blog?edit=${post.id}`}>সম্পাদনা</Link>}
-              {post.status === "published" && <Link href={`/stories/${post.slug}`}>দেখুন ↗</Link>}
+              {post.status === "published" && <Link href={storyPath(post.slug, post.categorySlug)}>দেখুন ↗</Link>}
             </div>
           </td>
           <td><span className={`badge${status === "published" ? "" : " draft"}`}>{postStatusLabels[status]}</span></td>
