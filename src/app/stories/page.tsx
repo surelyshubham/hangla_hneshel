@@ -5,6 +5,7 @@ import { groupCategories } from "@/lib/categories";
 import { getDatabase } from "@/lib/database";
 import { editorialDateRange } from "@/lib/editorial-dates";
 import { publishedStories } from "@/lib/content-queries";
+import { splitStoryImage } from "@/lib/content-rules";
 import AdSlot from "@/app/components/ad-slot";
 import PublicHeader from "@/app/components/public-header";
 import SiteFooter from "@/app/components/site-footer";
@@ -34,7 +35,7 @@ export default async function StoriesPage({ searchParams }: { searchParams: Prom
       <main className="shell section">
         <div className="page-intro">
           <span className="eyebrow">রান্নাঘরের বাইরেও</span>
-          <h1 className="section-title">গল্প, স্বাদ আর স্মৃতি</h1>
+          <h1 className="section-title">{selected?.name ?? "গল্প, স্বাদ আর স্মৃতি"}</h1>
           <p>বাংলার রান্না, তার মানুষ আর তাদের গল্প নিয়ে আমাদের লেখালেখি।</p>
         </div>
         <form action="/stories" className="report-filters" aria-label="প্রকাশের তারিখ অনুযায়ী লেখা">
@@ -65,8 +66,12 @@ export default async function StoriesPage({ searchParams }: { searchParams: Prom
           <div className="story-grid">
             {visible.map(story => {
               const storyCategory = story.categoryId ? categoryById.get(story.categoryId) : undefined;
+              const image = story.bodyFormat === "html" ? splitStoryImage(story.body).image : null;
               return <article className="story-tile" key={story.id}>
-                <div className="story-art" aria-hidden="true">✿</div>
+                {image ? (
+                  // eslint-disable-next-line @next/next/no-img-element -- Uploaded and embedded covers use their own URLs.
+                  <img className="story-tile-image" src={image.src} alt={image.alt} loading="lazy" />
+                ) : <div className="story-art" aria-hidden="true">✿</div>}
                 <div className="story-copy">
                   {storyCategory && <span className="eyebrow">{storyCategory.name}</span>}
                   <h2>{story.title}</h2>

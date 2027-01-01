@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath, revalidateTag } from "next/cache";
+import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { publishedIssuesTag } from "@/lib/issue-queries";
 import { randomUUID } from "node:crypto";
@@ -132,4 +133,30 @@ export async function createBlogPost(_state: FormState, data: FormData): Promise
         : "সংরক্ষণ করা যায়নি। URL আগে ব্যবহার হয়েছে কি না ও বিভাগ যাচাই করুন।",
     };
   }
+}
+
+export async function deleteBlogPost(_state: FormState, data: FormData): Promise<FormState> {
+  await requireRole(["administrator"]);
+  const id = textField(data, "id", 36);
+  if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) return { message: "লেখাটি পাওয়া যায়নি।" };
+
+  let removed: { slug: string } | undefined;
+  try {
+    removed = await getDatabase().transaction(async tx => {
+      await tx.execute(postPublicationLock(id));
+      const [post] = await tx.delete(blogPosts).where(eq(blogPosts.id, id)).returning({ slug: blogPosts.slug });
+      return post;
+    });
+  } catch {
+    return { message: "লেখাটি মুছে ফেলা যায়নি। আবার চেষ্টা করুন।" };
+  }
+  if (!removed) return { message: "লেখাটি পাওয়া যায়নি।" };
+
+  revalidatePath("/");
+  revalidatePath("/stories");
+  revalidatePath(`/stories/${removed.slug}`);
+  revalidatePath("/admin");
+  revalidatePath("/admin/content");
+  revalidatePath("/admin/homepage");
+  redirect("/admin/content");
 }
