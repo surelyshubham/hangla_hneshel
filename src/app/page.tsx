@@ -25,7 +25,7 @@ export default async function Home() {
           <Link href="/magazines" className="text-link">সব সংখ্যা দেখুন →</Link>
         </div>
         {issues.length ? (
-          <div className="cards home-issue-grid">
+          <div className="home-issue-grid">
             {issues.map(issue => <IssueCard key={issue.id} issue={issue} checkoutEnabled={checkoutEnabled} sandbox={cataloguePaymentEnvironment() === "sandbox"} />)}
           </div>
         ) : <p className="muted">নতুন সংখ্যা শীঘ্রই আসছে।</p>}
