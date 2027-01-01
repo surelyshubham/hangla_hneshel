@@ -1,9 +1,17 @@
+import { connection } from "next/server";
 import Link from "@/app/components/pending-link";
 import SiteLogo from "@/app/components/site-logo";
 import SupportLinks from "@/app/components/support-links";
 import { merchantLegalName } from "@/lib/merchant-details";
 
-export default function SiteFooter() {
+const copyrightYear = new Intl.DateTimeFormat("bn-IN", {
+  year: "numeric",
+  timeZone: "Asia/Kolkata",
+});
+
+export default async function SiteFooter() {
+  // Read the year at request time so policy pages update without a new build.
+  await connection();
   return (
     <footer className="footer">
       <div className="shell footer-row">
@@ -19,7 +27,7 @@ export default function SiteFooter() {
           </nav>
           <SupportLinks label="সহায়তা ও নীতিমালা" />
         </div>
-        <span>© ২০২৬ {merchantLegalName}</span>
+        <span>© {copyrightYear.format(new Date())} {merchantLegalName}</span>
       </div>
     </footer>
   );
