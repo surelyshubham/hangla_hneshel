@@ -42,6 +42,13 @@
   margin-bottom: .75rem;
 }
 .home-story-image.story-art { display: grid; place-items: center; }
+.home-issue-grid { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 521px) {
+  .home-issue-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 1000px) {
+  .home-issue-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
 .home-editorial-layout { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .home-editorial-row {
   padding: 8px;
