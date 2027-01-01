@@ -1,10 +1,13 @@
 import Link from "@/app/components/pending-link";
 import { issueCanBePurchased } from "@/lib/reader-rules";
 import { productCheckoutMessage } from "@/lib/payment-rules";
+import { formatPostDate } from "@/lib/editorial-dates";
+import type { PublishedIssue } from "@/lib/issue-queries";
 import IssueCover from "./issue-cover";
 
-type Issue={id:string;title:string;magazineTitle:string;issueNumber:number;priceInPaisa:number;pageCount:number;isPremium:boolean;previewPageCount:number;hasCover:boolean};
-export default function IssueCard({ issue, checkoutEnabled, sandbox }: { issue: Issue; checkoutEnabled: boolean; sandbox: boolean }) {
+export default function IssueCard({ issue, checkoutEnabled, sandbox, showPublishedDate = false }: {
+  issue: PublishedIssue; checkoutEnabled: boolean; sandbox: boolean; showPublishedDate?: boolean;
+}) {
   const canPurchase = issueCanBePurchased(issue);
   const preview = new Intl.NumberFormat("bn-BD").format(issue.previewPageCount);
   return <article className="issue-card">
@@ -12,6 +15,9 @@ export default function IssueCard({ issue, checkoutEnabled, sandbox }: { issue: 
     <div className="issue-card-copy">
       <span className="eyebrow">{issue.magazineTitle} · সংখ্যা {new Intl.NumberFormat("bn-BD").format(issue.issueNumber)}</span>
       <h3><Link href={`/reader/${issue.id}`}>{issue.title}</Link></h3>
+      {showPublishedDate && issue.publishedAt && (
+        <p>প্রকাশিত <time dateTime={issue.publishedAt}>{formatPostDate(new Date(issue.publishedAt))}</time></p>
+      )}
       <p>{new Intl.NumberFormat("bn-BD").format(issue.pageCount)} পৃষ্ঠা · {issue.isPremium ? `${preview} পৃষ্ঠা বিনামূল্যে` : "বিনামূল্যে পড়ুন"}</p>
       {canPurchase && <p>মূল্য {new Intl.NumberFormat("bn-IN", { style:"currency", currency:"INR" }).format(issue.priceInPaisa / 100)}{sandbox && " · পরীক্ষামূলক মূল্য"}</p>}
       <div className="purchase-actions">

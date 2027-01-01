@@ -13,7 +13,7 @@ export default async function MagazinesPage() {
     <Link className="text-link" href="/">← হোমে ফিরুন</Link>
     <div className="page-intro"><span className="eyebrow">ডিজিটাল সংগ্রহ</span><h1 className="section-title">সব ম্যাগাজিন</h1></div>
     {issues.length ? <section className="issue-list"><h2>প্রকাশিত সংখ্যা</h2><div className="cards">
-      {issues.map(issue=><IssueCard key={issue.id} issue={issue} checkoutEnabled={checkoutEnabled} sandbox={cataloguePaymentEnvironment() === "sandbox"}/>)}
+      {issues.map(issue=><IssueCard key={issue.id} issue={issue} checkoutEnabled={checkoutEnabled} sandbox={cataloguePaymentEnvironment() === "sandbox"} showPublishedDate/>)}
     </div></section> : <div className="empty-state">
       <h2>ম্যাগাজিন শীঘ্রই আসছে</h2>
     </div>}

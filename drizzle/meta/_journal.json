@@ -141,6 +141,13 @@
       "when": 1798562939570,
       "tag": "0019_scheduled_blog_posts",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798788456503,
+      "tag": "0020_homepage_issue_sections",
+      "breakpoints": true
     }
   ]
 }

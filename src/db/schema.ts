@@ -14,6 +14,7 @@ import {
   customType,
   check,
   uniqueIndex,
+  primaryKey,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { authUser } from "./auth-schema";
@@ -82,6 +83,24 @@ export const issuePdfs = pgTable("issue_pdfs", {
   issueId: uuid("issue_id").primaryKey().references(() => issues.id, { onDelete: "cascade" }),
   data: bytea("data").notNull(),
 });
+
+export const homeIssueSections = pgTable("home_issue_sections", {
+  kind: varchar("kind", { length: 12, enum: ["newest", "bestsellers"] }).primaryKey(),
+  automatic: boolean("automatic").notNull().default(false),
+}, table => [
+  check("home_issue_section_kind", sql`${table.kind} IN ('newest', 'bestsellers')`),
+  check("home_issue_section_automatic", sql`NOT ${table.automatic} OR ${table.kind} = 'newest'`),
+]);
+
+export const homeIssueSelections = pgTable("home_issue_selections", {
+  section: varchar("section", { length: 12, enum: ["newest", "bestsellers"] })
+    .notNull().references(() => homeIssueSections.kind, { onDelete: "cascade" }),
+  issueId: uuid("issue_id").notNull().references(() => issues.id, { onDelete: "cascade" }),
+  position: integer("position").notNull(),
+}, table => [
+  primaryKey({ columns: [table.section, table.issueId] }),
+  uniqueIndex("home_issue_selections_section_position_unique").on(table.section, table.position),
+]);
 // These records are not created by checkout until verified provider integration is implemented.
 export const issueEntitlements = pgTable("issue_entitlements", {
   id: uuid("id").defaultRandom().primaryKey(),

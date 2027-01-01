@@ -67,7 +67,9 @@ The existing VPS also hosts Xtra Time services. It runs Ubuntu 24.04, Nginx on p
 
 ## Issue publication and homepage
 
-The homepage shows the four newest published issues with reader links, preview covers, and prices for paid issues. Both the parent magazine and the issue must be published to be visible. Administrators can change a magazine’s publication status at `/admin/magazines`; `/admin/issues` warns when a parent magazine is still a draft. The reader continues to enforce preview limits on the server.
+At `/admin/homepage`, administrators manage **নতুন সংখ্যা** and **বেস্টসেলার ম্যাগাজিন** separately from the article layout. Newest shows the four latest published issues by default. Choose **নিজের পছন্দের সংখ্যা ও ক্রম** to select and reorder that list. Use the same drag handles or up/down buttons to curate Bestsellers. Save using **ম্যাগাজিনের বিন্যাস সংরক্ষণ করুন**. Bestsellers appears when it contains a published issue. Apply `0020_homepage_issue_sections.sql` before deploying these controls.
+
+Newest cards show their site publication dates in Indian time. Both homepage sections link to `/magazines`, which lists all published issues with their dates, covers, preview links, and purchase prices. Both the parent magazine and the issue must be published to be visible. Administrators can change a magazine’s publication status at `/admin/magazines`; `/admin/issues` warns when a parent magazine is still a draft. The reader continues to enforce preview limits on the server.
 
 Administrators can edit an issue's parent magazine, title, issue number, access type and preview limit under `/admin/issues`. Its PDF can be replaced separately using the chunked uploader, which validates the file before atomically replacing the stored PDF. The issue ID, reader URL and publication status remain unchanged. When the replacement has fewer pages, the preview limit is capped to the new page count. No PDF version history is retained.
 
